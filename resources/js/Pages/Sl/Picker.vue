@@ -3,6 +3,7 @@ import { computed, ref } from "vue";
 import Modal from "@/Components/Modal.vue";
 import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout.vue";
 import { Head, router, useForm } from "@inertiajs/vue3";
+import { copyTextToClipboard } from "@/clipboard";
 
 const props = defineProps({
     filters: {
@@ -26,8 +27,33 @@ const detailRows = ref([]);
 const detailPage = ref(1);
 const detailHasNext = ref(false);
 const detailHasPrevious = ref(false);
+const detailSearch = ref("");
+const detailSort = ref({ column: "", direction: "asc" });
+const detailCopyMessage = ref("");
 const activePicker = ref("");
 const activePickerUnassigned = ref(false);
+
+const detailColumns = [
+    ["obi_nopb", "PB"],
+    ["obi_notrans", "Trans"],
+    ["obi_kdmember", "Member"],
+    ["obi_tglpb", "Tgl PB"],
+    ["obi_maxdeliverytime", "Max kirim"],
+    ["plu", "PLU"],
+    ["prd_deskripsipanjang", "Deskripsi"],
+    ["div", "Div"],
+    ["flag_produk", "Flag"],
+    ["status_pb", "Status PB"],
+    ["ket_picking", "Ket picking"],
+    ["obi_qtyorder", "Qty order"],
+    ["obi_qtyrealisasi", "Qty real"],
+    ["rph_order", "RPH order"],
+    ["rph_realisasi", "RPH real"],
+    ["rph_terpicking_100", "RPH 100%"],
+    ["rph_real_sebagian", "Real sebagian"],
+    ["rph_lost_sebagian", "Lost sebagian"],
+    ["rph_nol", "RPH nol"],
+];
 
 const numericColumns = [
     "jml_pb",
@@ -53,6 +79,50 @@ const summaryTotals = computed(() =>
 const pickerLabel = computed(() =>
     activePickerUnassigned.value ? "- TANPA PICKER -" : activePicker.value,
 );
+const filteredDetailRows = computed(() => {
+    const search = detailSearch.value.trim().toLocaleLowerCase("id-ID");
+    const rows = detailRows.value.filter((row) =>
+        !search
+            ? true
+            : Object.values(row).some((value) =>
+                  String(value ?? "")
+                      .toLocaleLowerCase("id-ID")
+                      .includes(search),
+              ),
+    );
+
+    if (!detailSort.value.column) {
+        return rows;
+    }
+
+    const multiplier = detailSort.value.direction === "asc" ? 1 : -1;
+
+    return [...rows].sort((left, right) => {
+        const leftValue = left[detailSort.value.column];
+        const rightValue = right[detailSort.value.column];
+        const leftNumber = Number(leftValue);
+        const rightNumber = Number(rightValue);
+
+        if (
+            leftValue !== null &&
+            leftValue !== undefined &&
+            leftValue !== "" &&
+            rightValue !== null &&
+            rightValue !== undefined &&
+            rightValue !== "" &&
+            Number.isFinite(leftNumber) &&
+            Number.isFinite(rightNumber)
+        ) {
+            return (leftNumber - rightNumber) * multiplier;
+        }
+
+        return String(leftValue ?? "").localeCompare(
+            String(rightValue ?? ""),
+            "id-ID",
+            { numeric: true, sensitivity: "base" },
+        ) * multiplier;
+    });
+});
 
 function formatNumber(value) {
     return new Intl.NumberFormat("id-ID", {
@@ -91,6 +161,9 @@ function openDetails(row) {
         ? ""
         : String(row.obi_picker);
     detailOpen.value = true;
+    detailSearch.value = "";
+    detailSort.value = { column: "", direction: "asc" };
+    detailCopyMessage.value = "";
     loadDetails(1);
 }
 
@@ -156,6 +229,51 @@ async function loadDetails(page = 1) {
 
 function changeDetailPage(direction) {
     loadDetails(detailPage.value + direction);
+}
+
+function toggleDetailSort(column) {
+    const current = detailSort.value;
+    detailSort.value = {
+        column,
+        direction:
+            current.column === column && current.direction === "asc"
+                ? "desc"
+                : "asc",
+    };
+}
+
+function detailSortIcon(column) {
+    if (detailSort.value.column !== column) {
+        return "↕";
+    }
+
+    return detailSort.value.direction === "asc" ? "↑" : "↓";
+}
+
+function detailSortAria(column) {
+    if (detailSort.value.column !== column) {
+        return "none";
+    }
+
+    return detailSort.value.direction === "asc" ? "ascending" : "descending";
+}
+
+async function copyPickerDetails() {
+    const values = [
+        detailColumns.map(([, label]) => label),
+        ...filteredDetailRows.value.map((row) =>
+            detailColumns.map(([column]) => String(row[column] ?? "-")),
+        ),
+    ];
+    const text = values.map((row) => row.join("\t")).join("\r\n");
+
+    try {
+        await copyTextToClipboard(text);
+        detailCopyMessage.value = `${filteredDetailRows.value.length} baris halaman ini berhasil disalin.`;
+    } catch {
+        detailCopyMessage.value =
+            "Tidak dapat menyalin tabel. Periksa izin clipboard browser.";
+    }
 }
 </script>
 
@@ -403,84 +521,76 @@ function changeDetailPage(direction) {
                 >
                     {{ detailError }}
                 </p>
-                <div v-else class="max-h-[65vh] overflow-auto">
-                    <table class="min-w-[1900px] w-full border-collapse text-xs">
-                        <thead class="sticky top-0 z-10 bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-200">
-                            <tr>
-                                <th
-                                    v-for="column in [
-                                        ['obi_nopb', 'PB'],
-                                        ['obi_notrans', 'Trans'],
-                                        ['obi_kdmember', 'Member'],
-                                        ['obi_tglpb', 'Tgl PB'],
-                                        ['obi_maxdeliverytime', 'Max kirim'],
-                                        ['plu', 'PLU'],
-                                        ['prd_deskripsipanjang', 'Deskripsi'],
-                                        ['div', 'Div'],
-                                        ['flag_produk', 'Flag'],
-                                        ['status_pb', 'Status PB'],
-                                        ['ket_picking', 'Ket picking'],
-                                        ['obi_qtyorder', 'Qty order'],
-                                        ['obi_qtyrealisasi', 'Qty real'],
-                                        ['rph_order', 'RPH order'],
-                                        ['rph_realisasi', 'RPH real'],
-                                        ['rph_terpicking_100', 'RPH 100%'],
-                                        ['rph_real_sebagian', 'Real sebagian'],
-                                        ['rph_lost_sebagian', 'Lost sebagian'],
-                                        ['rph_nol', 'RPH nol'],
-                                    ]"
-                                    :key="column[0]"
-                                    scope="col"
-                                    class="whitespace-nowrap border-b border-gray-200 px-3 py-2 text-left dark:border-gray-700"
+                <div v-else class="space-y-3 p-4">
+                    <div class="flex flex-col gap-2 sm:flex-row">
+                        <input
+                            v-model="detailSearch"
+                            type="search"
+                            aria-label="Cari pada detail picker halaman ini"
+                            placeholder="Cari di halaman ini..."
+                            class="min-h-10 w-full rounded-lg border border-cyan-300 text-sm shadow-[0_0_10px_rgba(34,211,238,0.15)] focus:border-cyan-500 focus:ring-cyan-500 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+                        />
+                        <button
+                            type="button"
+                            class="min-h-10 shrink-0 rounded-lg border border-cyan-300 px-3 py-2 text-sm font-semibold text-cyan-800 hover:bg-cyan-50 dark:border-cyan-800 dark:text-cyan-200 dark:hover:bg-cyan-950"
+                            @click="copyPickerDetails"
+                        >
+                            Salin seluruh tabel
+                        </button>
+                    </div>
+                    <p
+                        v-if="detailCopyMessage"
+                        class="text-sm text-gray-600 dark:text-gray-300"
+                        role="status"
+                        aria-live="polite"
+                    >
+                        {{ detailCopyMessage }}
+                    </p>
+                    <div class="max-h-[65vh] overflow-auto">
+                        <table class="min-w-[1900px] w-full border-collapse text-xs">
+                            <thead class="sticky top-0 z-10 bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-200">
+                                <tr>
+                                    <th
+                                        v-for="[column, label] in detailColumns"
+                                        :key="column"
+                                        scope="col"
+                                        class="cursor-pointer select-none whitespace-nowrap border-b border-gray-200 px-3 py-2 text-left dark:border-gray-700"
+                                        :aria-sort="detailSortAria(column)"
+                                        tabindex="0"
+                                        @click="toggleDetailSort(column)"
+                                        @keydown.enter.prevent="toggleDetailSort(column)"
+                                        @keydown.space.prevent="toggleDetailSort(column)"
+                                    >
+                                        {{ label }}
+                                        <span class="ml-1 text-sky-700 dark:text-sky-300" aria-hidden="true">{{ detailSortIcon(column) }}</span>
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
+                                <tr
+                                    v-for="(row, index) in filteredDetailRows"
+                                    :key="`${row.obi_nopb}-${row.plu}-${index}`"
+                                    class="text-gray-700 dark:text-gray-200"
                                 >
-                                    {{ column[1] }}
-                                </th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
-                            <tr
-                                v-for="(row, index) in detailRows"
-                                :key="`${row.obi_nopb}-${row.plu}-${index}`"
-                                class="text-gray-700 dark:text-gray-200"
-                            >
-                                <td
-                                    v-for="column in [
-                                        'obi_nopb',
-                                        'obi_notrans',
-                                        'obi_kdmember',
-                                        'obi_tglpb',
-                                        'obi_maxdeliverytime',
-                                        'plu',
-                                        'prd_deskripsipanjang',
-                                        'div',
-                                        'flag_produk',
-                                        'status_pb',
-                                        'ket_picking',
-                                        'obi_qtyorder',
-                                        'obi_qtyrealisasi',
-                                        'rph_order',
-                                        'rph_realisasi',
-                                        'rph_terpicking_100',
-                                        'rph_real_sebagian',
-                                        'rph_lost_sebagian',
-                                        'rph_nol',
-                                    ]"
-                                    :key="column"
-                                    class="whitespace-nowrap px-3 py-2"
-                                >
-                                    {{ row[column] ?? "-" }}
-                                </td>
-                            </tr>
-                            <tr v-if="detailRows.length === 0">
-                                <td
-                                    colspan="19"
-                                    class="px-4 py-8 text-center text-gray-500 dark:text-gray-400"
-                                >
-                                    Tidak ada rincian untuk picker ini.
-                                </td>
-                            </tr>
-                        </tbody>
-                    </table>
+                                    <td
+                                        v-for="[column] in detailColumns"
+                                        :key="column"
+                                        class="whitespace-nowrap px-3 py-2"
+                                    >
+                                        {{ row[column] ?? "-" }}
+                                    </td>
+                                </tr>
+                                <tr v-if="filteredDetailRows.length === 0">
+                                    <td
+                                        :colspan="detailColumns.length"
+                                        class="px-4 py-8 text-center text-gray-500 dark:text-gray-400"
+                                    >
+                                        Tidak ada rincian yang cocok pada halaman ini.
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
 
                 <footer
@@ -488,7 +598,7 @@ function changeDetailPage(direction) {
                     class="flex items-center justify-between gap-3 border-t border-gray-200 px-5 py-3 dark:border-gray-700"
                 >
                     <p class="text-sm text-gray-500 dark:text-gray-400">
-                        Halaman {{ detailPage }} · {{ detailRows.length }} baris
+                        Halaman {{ detailPage }} · {{ filteredDetailRows.length }} dari {{ detailRows.length }} baris
                     </p>
                     <div class="flex gap-2">
                         <button

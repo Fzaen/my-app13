@@ -202,10 +202,7 @@ class PurchaseOrderReport extends Model
             });
 
         if (! $processOnly) {
-            $query->leftJoin('tbmaster_customer as customer', function (JoinClause $join): void {
-                $join->on('order_header.obi_kdmember', '=', 'customer.cus_kodemember')
-                    ->where('customer.cus_kodeigr', '1M');
-            });
+            $query = self::joinCustomer($query, 'order_header.obi_kdmember', $connection->getName());
         }
 
         self::applyDateRange($query, 'order_header.obi_tglpb', $filters);
@@ -320,11 +317,11 @@ class PurchaseOrderReport extends Model
     private static function ordersInProcess(array $filters, ?string $connectionName): Builder
     {
         $connection = DB::connection($connectionName);
-        $query = $connection->table('tbtr_obi_h as order_header')
-            ->leftJoin('tbmaster_customer as customer', function (JoinClause $join): void {
-                $join->on('order_header.obi_kdmember', '=', 'customer.cus_kodemember')
-                    ->where('customer.cus_kodeigr', '1M');
-            })
+        $query = self::joinCustomer(
+            $connection->table('tbtr_obi_h as order_header'),
+            'order_header.obi_kdmember',
+            $connection->getName(),
+        )
             ->whereIn('order_header.obi_recid', ['1', '2', '3', '5']);
 
         self::applyDateRange($query, 'order_header.obi_tglpb', $filters);
@@ -354,11 +351,11 @@ class PurchaseOrderReport extends Model
         ?string $connectionName,
     ): Builder {
         $connection = DB::connection($connectionName);
-        $query = $connection->table('tbtr_obi_h as order_header')
-            ->leftJoin('tbmaster_customer as customer', function (JoinClause $join): void {
-                $join->on('order_header.obi_kdmember', '=', 'customer.cus_kodemember')
-                    ->where('customer.cus_kodeigr', '1M');
-            });
+        $query = self::joinCustomer(
+            $connection->table('tbtr_obi_h as order_header'),
+            'order_header.obi_kdmember',
+            $connection->getName(),
+        );
 
         if ($missingPinOnly) {
             $query->where('order_header.obi_recid', '5')
@@ -414,11 +411,11 @@ class PurchaseOrderReport extends Model
     private static function pickupOrders(array $filters, ?string $connectionName): Builder
     {
         $connection = DB::connection($connectionName);
-        $query = $connection->table('tbtr_obi_h as order_header')
-            ->leftJoin('tbmaster_customer as customer', function (JoinClause $join): void {
-                $join->on('order_header.obi_kdmember', '=', 'customer.cus_kodemember')
-                    ->where('customer.cus_kodeigr', '1M');
-            })
+        $query = self::joinCustomer(
+            $connection->table('tbtr_obi_h as order_header'),
+            'order_header.obi_kdmember',
+            $connection->getName(),
+        )
             ->where('order_header.obi_recid', '1')
             ->where('order_header.obi_kdekspedisi', 'like', '%Ambil%');
 
@@ -440,16 +437,16 @@ class PurchaseOrderReport extends Model
     private static function requestedShipments(array $filters, ?string $connectionName): Builder
     {
         $connection = DB::connection($connectionName);
-        $query = $connection->table('tbtr_obi_h as order_header')
-            ->join('tmp.spi1m_requestkirim as request', function (JoinClause $join): void {
-                $join->whereRaw(
-                    'SUBSTRING(order_header.obi_nopb, 1, 7) = CAST(request.req_nopb AS TEXT)',
-                )->whereRaw('order_header.obi_tglpb::date = request.req_tglpb::date');
-            })
-            ->leftJoin('tbmaster_customer as customer', function (JoinClause $join): void {
-                $join->on('order_header.obi_kdmember', '=', 'customer.cus_kodemember')
-                    ->where('customer.cus_kodeigr', '1M');
-            })
+        $query = self::joinCustomer(
+            $connection->table('tbtr_obi_h as order_header')
+                ->join('tmp.spi1m_requestkirim as request', function (JoinClause $join): void {
+                    $join->whereRaw(
+                        'SUBSTRING(order_header.obi_nopb, 1, 7) = CAST(request.req_nopb AS TEXT)',
+                    )->whereRaw('order_header.obi_tglpb::date = request.req_tglpb::date');
+                }),
+            'order_header.obi_kdmember',
+            $connection->getName(),
+        )
             ->whereNull('order_header.obi_tglstruk');
 
         self::applyDateRange($query, 'request.req_tgl_kirim', $filters);
@@ -480,10 +477,6 @@ class PurchaseOrderReport extends Model
 
                 self::applyDateRange($join, 'order_header.obi_tglpb', $filters);
             })
-            ->leftJoin('tbmaster_customer as customer', function (JoinClause $join): void {
-                $join->on('order_header.obi_kdmember', '=', 'customer.cus_kodemember')
-                    ->where('customer.cus_kodeigr', '1M');
-            })
             ->leftJoin('tbtr_packing_obi as packing', function (JoinClause $join): void {
                 $join->whereRaw('detail.obi_tgltrans::date = packing.pobi_tgltransaksi::date')
                     ->on('detail.obi_notrans', '=', 'packing.pobi_notransaksi')
@@ -491,6 +484,7 @@ class PurchaseOrderReport extends Model
             })
             ->leftJoin('tbmaster_user as picker_user', 'detail.obi_picker', '=', 'picker_user.userid')
             ->leftJoin('tbmaster_user as scanner_user', 'packing.pobi_create_by', '=', 'scanner_user.userid');
+        $query = self::joinCustomer($query, 'order_header.obi_kdmember', $connection->getName());
 
         self::applyDateRange($query, 'detail.obi_tgltrans', $filters);
 
@@ -664,11 +658,11 @@ class PurchaseOrderReport extends Model
             ELSE 'BELUM INPUT pin'
         END";
 
-        $query = $connection->table('tbtr_obi_h as order_header')
-            ->leftJoin('tbmaster_customer as customer', function (JoinClause $join): void {
-                $join->on('order_header.obi_kdmember', '=', 'customer.cus_kodemember')
-                    ->where('customer.cus_kodeigr', '1M');
-            })
+        $query = self::joinCustomer(
+            $connection->table('tbtr_obi_h as order_header'),
+            'order_header.obi_kdmember',
+            $connection->getName(),
+        )
             ->leftJoin('tbtr_awb_ipp as awb', function (JoinClause $join) use ($orderNumber): void {
                 $join->whereRaw("{$orderNumber} = awb.awi_noorder");
             })
@@ -787,5 +781,13 @@ class PurchaseOrderReport extends Model
         if ($pluCodes !== []) {
             $query->whereIn(DB::raw("SUBSTRING({$productCodeColumn}, 1, 6) || '0'"), $pluCodes);
         }
+    }
+
+    private static function joinCustomer(Builder $query, string $memberCodeColumn, string $connectionName): Builder
+    {
+        return $query->leftJoin('tbmaster_customer as customer', function (JoinClause $join) use ($memberCodeColumn, $connectionName): void {
+            $join->on($memberCodeColumn, '=', 'customer.cus_kodemember')
+                ->where('customer.cus_kodeigr', PromotionCheck::memberIgrCode($connectionName));
+        });
     }
 }

@@ -12,6 +12,9 @@ abstract class TextColumnValueBinder extends DefaultValueBinder implements WithC
 {
     private const TEXT_COLUMNS = [
         'plu',
+        'departemen',
+        'deskripsi',
+        'tag igr',
         'prdcd',
         'prd_prdcd',
         'ktp',

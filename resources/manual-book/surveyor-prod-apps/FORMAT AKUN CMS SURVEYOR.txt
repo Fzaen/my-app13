@@ -1,0 +1,16 @@
+FORMAT AKUN CMS SURVEYOR
+
+INDOGROSIR
+email igr : msjm@{{short_branch_name}}.indogrosir.co.id
+ex email igr :msjm@ckl.indogrosir.co.id
+
+password : msjm_Surveyor{{branch_code}} 
+ex password : msjm_Surveyor01
+
+
+SPI
+email spi : mgr.spi{{branch_code}}@{{short_branch_name}}.indogrosir.co.id 
+ex email spi :mgr.spi1a@tgr.indogrosir.co.id 
+
+password : mgr_Surveyor{{branch_code}} 
+ex password : mgr_Surveyor1A

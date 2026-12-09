@@ -1,8 +1,10 @@
 <script setup>
-import { computed, nextTick, ref } from "vue";
+import { computed, nextTick, reactive, ref } from "vue";
 import { Head } from "@inertiajs/vue3";
 import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout.vue";
 import Modal from "@/Components/Modal.vue";
+import { copyTextToClipboard } from "@/clipboard";
+import { filterAndSortTableRows } from "@/tableUtils";
 
 const props = defineProps({
     supplierRows: {
@@ -27,30 +29,114 @@ const tabs = [
 
 const activeTab = ref(tabs[0].id);
 const searchInput = ref("");
+const supplierReturnSearch = ref("");
 const tabButtons = ref([]);
 const showSupplierModal = ref(false);
 const selectedSupplier = ref(null);
 const supplierReturnRows = ref([]);
 const supplierReturnLoading = ref(false);
 const supplierReturnError = ref("");
+const copyMessage = ref("");
+const supplierReturnCopyMessage = ref("");
+const copyingTable = ref(false);
+const sortStates = reactive({
+    suppliers: { column: "", direction: "asc" },
+    "purchase-orders": { column: "", direction: "asc" },
+    items: { column: "", direction: "asc" },
+    supplierReturns: { column: "", direction: "asc" },
+});
 let supplierReturnController = null;
+
+const rowsForTable = (rows, searchInput, table) => {
+    return filterAndSortTableRows(rows, searchInput, sortStates[table]);
+};
 
 const activeRows = computed(() => {
     const active = tabs.find((tab) => tab.id === activeTab.value);
-    const search = searchInput.value.trim().toLocaleLowerCase("id-ID");
 
-    if (!search) {
-        return active?.rows ?? [];
+    return rowsForTable(active?.rows ?? [], searchInput.value, activeTab.value);
+});
+const visibleSupplierReturnRows = computed(() =>
+    rowsForTable(
+        supplierReturnRows.value,
+        supplierReturnSearch.value,
+        "supplierReturns",
+    ),
+);
+
+const toggleSort = (table, column) => {
+    const state = sortStates[table];
+
+    if (!state) {
+        return;
     }
 
-    return (active?.rows ?? []).filter((row) =>
-        Object.values(row).some((value) =>
-            String(value ?? "")
-                .toLocaleLowerCase("id-ID")
-                .includes(search),
-        ),
+    state.direction =
+        state.column === column && state.direction === "asc" ? "desc" : "asc";
+    state.column = column;
+};
+
+const sortIcon = (table, column) => {
+    const state = sortStates[table];
+
+    if (state?.column !== column) {
+        return "↕";
+    }
+
+    return state.direction === "asc" ? "↑" : "↓";
+};
+
+const sortAria = (table, column) => {
+    const state = sortStates[table];
+
+    if (state?.column !== column) {
+        return "none";
+    }
+
+    return state.direction === "asc" ? "ascending" : "descending";
+};
+
+const copyTable = async (tableId, message) => {
+    const table = document.getElementById(tableId);
+
+    if (!table) {
+        message.value = "Tabel tidak ditemukan.";
+        return;
+    }
+
+    const tableRows = Array.from(table.querySelectorAll("tr")).filter(
+        (row) => !row.querySelector("td[colspan]"),
     );
-});
+    const bodyRowCount = Array.from(table.tBodies).reduce(
+        (count, body) =>
+            count +
+            Array.from(body.rows).filter(
+                (row) => !row.querySelector("td[colspan]"),
+            ).length,
+        0,
+    );
+    const rows = tableRows.map((row) =>
+        Array.from(row.querySelectorAll("th, td"))
+            .map((cell) =>
+                (cell.innerText ?? cell.textContent ?? "")
+                    .replace(/\s+/g, " ")
+                    .trim(),
+            )
+            .join("\t"),
+    );
+
+    copyingTable.value = true;
+
+    try {
+        await copyTextToClipboard(rows.join("\n"));
+        message.value = `${new Intl.NumberFormat("id-ID").format(bodyRowCount)} baris tabel berhasil disalin.`;
+    } catch {
+        message.value =
+            "Tidak dapat menyalin tabel. Periksa izin clipboard browser.";
+    } finally {
+        copyingTable.value = false;
+    }
+};
 
 const itemTotals = computed(() => {
     const totals = {
@@ -124,6 +210,7 @@ const activateTab = async (index) => {
     const nextIndex = (index + tabs.length) % tabs.length;
     activeTab.value = tabs[nextIndex].id;
     searchInput.value = "";
+    copyMessage.value = "";
 
     await nextTick();
     tabButtons.value[nextIndex]?.focus();
@@ -135,7 +222,9 @@ const openSupplierReturns = async (supplier) => {
     supplierReturnController = requestController;
     selectedSupplier.value = supplier;
     supplierReturnRows.value = [];
+    supplierReturnSearch.value = "";
     supplierReturnError.value = "";
+    supplierReturnCopyMessage.value = "";
     supplierReturnLoading.value = true;
     showSupplierModal.value = true;
 
@@ -200,10 +289,10 @@ const closeSupplierModal = () => {
                     class="space-y-5 rounded-2xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-900 sm:p-6"
                 >
                     <div
-                        class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+                        class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between"
                     >
                         <div
-                            class="logistics-tab-list flex w-full gap-2 overflow-x-auto rounded-2xl bg-gray-50 p-2 dark:bg-gray-950 sm:w-fit"
+                            class="logistics-tab-list flex w-full gap-2 overflow-x-auto rounded-2xl bg-gray-50 p-2 dark:bg-gray-950 lg:w-fit"
                             role="tablist"
                             aria-label="Bagian penerimaan"
                         >
@@ -247,31 +336,49 @@ const closeSupplierModal = () => {
                                 </span>
                             </button>
                         </div>
-                        <label class="relative block w-full sm:max-w-sm">
-                            <span class="sr-only">Cari di tabel aktif</span>
-                            <svg
-                                class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400"
-                                xmlns="http://www.w3.org/2000/svg"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                stroke-width="1.8"
-                                aria-hidden="true"
-                            >
-                                <circle cx="11" cy="11" r="7" />
-                                <path
-                                    stroke-linecap="round"
-                                    d="m16 16 4 4"
+                        <div class="flex w-full flex-col gap-2 sm:flex-row sm:flex-nowrap lg:w-auto">
+                            <label class="relative block w-full sm:w-64 sm:flex-none">
+                                <span class="sr-only">Cari di tabel aktif</span>
+                                <svg
+                                    class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400"
+                                    xmlns="http://www.w3.org/2000/svg"
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    stroke-width="1.8"
+                                    aria-hidden="true"
+                                >
+                                    <circle cx="11" cy="11" r="7" />
+                                    <path
+                                        stroke-linecap="round"
+                                        d="m16 16 4 4"
+                                    />
+                                </svg>
+                                <input
+                                    v-model="searchInput"
+                                    type="search"
+                                    placeholder="Cari supplier, PO, PLU..."
+                                    class="w-full rounded-xl border-gray-300 py-2.5 pl-10 pr-3 text-sm shadow-sm focus:border-cyan-500 focus:ring-cyan-500 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
                                 />
-                            </svg>
-                            <input
-                                v-model="searchInput"
-                                type="search"
-                                placeholder="Cari supplier, PO, PLU..."
-                                class="w-full rounded-xl border-gray-300 py-2.5 pl-10 pr-3 text-sm shadow-sm focus:border-cyan-500 focus:ring-cyan-500 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
-                            />
-                        </label>
+                            </label>
+                            <button
+                                type="button"
+                                class="min-h-10 w-full shrink-0 whitespace-nowrap rounded-xl border border-cyan-300 px-4 py-2 text-sm font-bold text-cyan-800 transition hover:bg-cyan-50 disabled:cursor-wait disabled:opacity-60 dark:border-cyan-800 dark:text-cyan-200 dark:hover:bg-cyan-950 sm:w-auto"
+                                :disabled="copyingTable"
+                                @click="copyTable(`logistics-table-${activeTab}`, copyMessage)"
+                            >
+                                {{ copyingTable ? "Menyalin..." : "Salin seluruh tabel" }}
+                            </button>
+                        </div>
                     </div>
+                    <p
+                        v-if="copyMessage"
+                        class="text-sm text-cyan-800 dark:text-cyan-200"
+                        role="status"
+                        aria-live="polite"
+                    >
+                        {{ copyMessage }}
+                    </p>
 
                     <section
                         v-show="activeTab === 'suppliers'"
@@ -282,16 +389,37 @@ const closeSupplierModal = () => {
                         class="overflow-hidden rounded-xl border border-gray-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 dark:border-gray-700"
                     >
                         <div class="overflow-x-auto">
-                            <table class="w-full min-w-[760px] text-sm">
+                            <table id="logistics-table-suppliers" class="w-full min-w-[32rem] table-fixed text-[10px] leading-tight sm:min-w-[760px] sm:text-sm">
+                                <colgroup>
+                                    <col class="w-[11%]" />
+                                    <col class="w-[17%]" />
+                                    <col class="w-[18%]" />
+                                    <col class="w-[38%]" />
+                                    <col class="w-[16%]" />
+                                </colgroup>
                                 <thead
-                                    class="bg-cyan-50 text-left text-xs uppercase tracking-wide text-gray-600 dark:bg-gray-800 dark:text-gray-300"
+                                    class="bg-cyan-50 text-left text-[9px] uppercase tracking-normal text-gray-600 dark:bg-gray-800 dark:text-gray-300 sm:text-xs sm:tracking-wide"
                                 >
                                     <tr>
-                                        <th class="px-4 py-3">No. Antrian</th>
-                                        <th class="px-4 py-3">Kode Supplier</th>
-                                        <th class="px-4 py-3">Nama Supplier</th>
-                                        <th class="px-4 py-3">Status</th>
-                                        <th class="px-4 py-3">PIC</th>
+                                        <th
+                                            v-for="column in [
+                                                ['nobtc', 'No. Antrian'],
+                                                ['cheker', 'Status'],
+                                                ['id_sup', 'Kode Supplier'],
+                                                ['sup_namasupplier', 'Nama Supplier'],
+                                                ['pic', 'PIC'],
+                                            ]"
+                                            :key="column[0]"
+                                            class="cursor-pointer select-none whitespace-nowrap px-2 py-2 sm:px-4 sm:py-3"
+                                            :aria-sort="sortAria('suppliers', column[0])"
+                                            tabindex="0"
+                                            @click="toggleSort('suppliers', column[0])"
+                                            @keydown.enter.prevent="toggleSort('suppliers', column[0])"
+                                            @keydown.space.prevent="toggleSort('suppliers', column[0])"
+                                        >
+                                            {{ column[1] }}
+                                            <span class="ml-1 text-cyan-700 dark:text-cyan-300" aria-hidden="true">{{ sortIcon('suppliers', column[0]) }}</span>
+                                        </th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -301,11 +429,19 @@ const closeSupplierModal = () => {
                                         class="border-t border-gray-100 odd:bg-white even:bg-gray-50 dark:border-gray-800 dark:odd:bg-gray-900 dark:even:bg-gray-800/60"
                                     >
                                         <td
-                                            class="whitespace-nowrap px-4 py-3 font-semibold text-gray-900 dark:text-white"
+                                            class="whitespace-nowrap px-2 py-2 font-semibold text-gray-900 dark:text-white sm:px-4 sm:py-3"
                                         >
                                             {{ row.nobtc }}
                                         </td>
-                                        <td class="whitespace-nowrap px-4 py-3">
+                                        <td class="whitespace-nowrap px-2 py-2 sm:px-4 sm:py-3">
+                                            <span
+                                                class="inline-flex rounded-full px-1.5 py-0.5 text-[9px] font-bold sm:px-2.5 sm:py-1 sm:text-xs"
+                                                :class="statusClass(row.cheker)"
+                                            >
+                                                {{ row.cheker }}
+                                            </span>
+                                        </td>
+                                        <td class="whitespace-nowrap px-2 py-2 sm:px-4 sm:py-3">
                                             <button
                                                 type="button"
                                                 class="font-semibold text-cyan-700 underline decoration-cyan-300 underline-offset-4 hover:text-cyan-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 dark:text-cyan-300 dark:hover:text-cyan-100"
@@ -316,18 +452,10 @@ const closeSupplierModal = () => {
                                                 {{ row.id_sup }}
                                             </button>
                                         </td>
-                                        <td class="px-4 py-3 text-gray-700 dark:text-gray-200">
+                                        <td class="max-w-[12rem] break-words px-2 py-2 text-[10px] leading-tight text-gray-700 dark:text-gray-200 sm:max-w-none sm:whitespace-nowrap sm:px-4 sm:py-3 sm:text-sm">
                                             {{ row.sup_namasupplier || "—" }}
                                         </td>
-                                        <td class="px-4 py-3">
-                                            <span
-                                                class="inline-flex rounded-full px-2.5 py-1 text-xs font-bold"
-                                                :class="statusClass(row.cheker)"
-                                            >
-                                                {{ row.cheker }}
-                                            </span>
-                                        </td>
-                                        <td class="px-4 py-3 text-gray-700 dark:text-gray-200">
+                                        <td class="whitespace-nowrap px-2 py-2 text-gray-700 dark:text-gray-200 sm:px-4 sm:py-3">
                                             {{ row.pic }}
                                         </td>
                                     </tr>
@@ -353,22 +481,37 @@ const closeSupplierModal = () => {
                         class="overflow-hidden rounded-xl border border-gray-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 dark:border-gray-700"
                     >
                         <div class="overflow-x-auto">
-                            <table class="w-full min-w-[1250px] text-sm">
+                            <table id="logistics-table-purchase-orders" class="w-full min-w-[1250px] text-sm">
                                 <thead
                                     class="bg-cyan-50 text-left text-xs uppercase tracking-wide text-gray-600 dark:bg-gray-800 dark:text-gray-300"
                                 >
                                     <tr>
-                                        <th class="px-3 py-3">Antrian</th>
-                                        <th class="px-3 py-3">Urut</th>
-                                        <th class="px-3 py-3">PO</th>
-                                        <th class="px-3 py-3">Tgl PO</th>
-                                        <th class="px-3 py-3">Exp PO</th>
-                                        <th class="px-3 py-3 text-right">Rp PO</th>
-                                        <th class="px-3 py-3">No. BPB</th>
-                                        <th class="px-3 py-3 text-right">Rp BPB</th>
-                                        <th class="px-3 py-3">Kode Supplier</th>
-                                        <th class="px-3 py-3">Supplier</th>
-                                        <th class="px-3 py-3">Status</th>
+                                        <th
+                                            v-for="column in [
+                                                ['antrian', 'Antrian'],
+                                                ['recid', 'Status'],
+                                                ['urut', 'Urut'],
+                                                ['po', 'PO'],
+                                                ['po_tgl', 'Tgl PO'],
+                                                ['po_exp', 'Exp PO'],
+                                                ['rp_dpo', 'Rp PO', true],
+                                                ['no_bpb', 'No. BPB'],
+                                                ['rp_bpb', 'Rp BPB', true],
+                                                ['id_sup', 'Kode Supplier'],
+                                                ['sup_namasupplier', 'Supplier'],
+                                            ]"
+                                            :key="column[0]"
+                                            class="cursor-pointer select-none px-3 py-3"
+                                            :class="column[2] ? 'text-right' : ''"
+                                            :aria-sort="sortAria('purchase-orders', column[0])"
+                                            tabindex="0"
+                                            @click="toggleSort('purchase-orders', column[0])"
+                                            @keydown.enter.prevent="toggleSort('purchase-orders', column[0])"
+                                            @keydown.space.prevent="toggleSort('purchase-orders', column[0])"
+                                        >
+                                            {{ column[1] }}
+                                            <span class="ml-1 text-cyan-700 dark:text-cyan-300" aria-hidden="true">{{ sortIcon('purchase-orders', column[0]) }}</span>
+                                        </th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -378,6 +521,14 @@ const closeSupplierModal = () => {
                                         class="border-t border-gray-100 odd:bg-white even:bg-gray-50 dark:border-gray-800 dark:odd:bg-gray-900 dark:even:bg-gray-800/60"
                                     >
                                         <td class="whitespace-nowrap px-3 py-3">{{ row.antrian }}</td>
+                                        <td class="whitespace-nowrap px-3 py-3">
+                                            <span
+                                                class="inline-flex rounded-full px-2.5 py-1 text-xs font-bold"
+                                                :class="statusClass(row.recid)"
+                                            >
+                                                {{ row.recid || "—" }}
+                                            </span>
+                                        </td>
                                         <td class="whitespace-nowrap px-3 py-3">{{ row.urut }}</td>
                                         <td class="whitespace-nowrap px-3 py-3 font-medium">{{ row.po }}</td>
                                         <td class="whitespace-nowrap px-3 py-3">{{ row.po_tgl }}</td>
@@ -387,14 +538,6 @@ const closeSupplierModal = () => {
                                         <td class="whitespace-nowrap px-3 py-3 text-right">{{ formatNumber(row.rp_bpb) }}</td>
                                         <td class="whitespace-nowrap px-3 py-3">{{ row.id_sup }}</td>
                                         <td class="px-3 py-3">{{ row.sup_namasupplier }}</td>
-                                        <td class="px-3 py-3">
-                                            <span
-                                                class="inline-flex rounded-full px-2.5 py-1 text-xs font-bold"
-                                                :class="statusClass(row.recid)"
-                                            >
-                                                {{ row.recid || "—" }}
-                                            </span>
-                                        </td>
                                     </tr>
                                     <tr v-if="activeRows.length === 0">
                                         <td
@@ -418,31 +561,46 @@ const closeSupplierModal = () => {
                         class="overflow-hidden rounded-xl border border-gray-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 dark:border-gray-700"
                     >
                         <div class="overflow-x-auto">
-                            <table class="w-full min-w-[1900px] text-xs">
+                            <table id="logistics-table-items" class="w-full min-w-[1900px] text-xs">
                                 <thead
                                     class="bg-cyan-50 text-left uppercase tracking-wide text-gray-600 dark:bg-gray-800 dark:text-gray-300"
                                 >
                                     <tr>
-                                        <th class="px-3 py-3">Status</th>
-                                        <th class="px-3 py-3">Barkos</th>
-                                        <th class="px-3 py-3">Supplier</th>
-                                        <th class="px-3 py-3">PLU</th>
-                                        <th class="px-3 py-3">Deskripsi</th>
-                                        <th class="px-3 py-3">No. PO</th>
-                                        <th class="px-3 py-3">No. BPB</th>
-                                        <th class="px-3 py-3">Antrian</th>
-                                        <th class="px-3 py-3">Urut PO</th>
-                                        <th class="px-3 py-3 text-right">Acost</th>
-                                        <th class="px-3 py-3 text-right">Harga Beli</th>
-                                        <th class="px-3 py-3 text-right">Qty PO</th>
-                                        <th class="px-3 py-3 text-right">Qty Faktur</th>
-                                        <th class="px-3 py-3 text-right">Qty BPB</th>
-                                        <th class="px-3 py-3 text-right">BPB Ctn</th>
-                                        <th class="px-3 py-3 text-right">P%</th>
-                                        <th class="px-3 py-3 text-right">DPP</th>
-                                        <th class="px-3 py-3 text-right">Rp BPB</th>
-                                        <th class="px-3 py-3 text-right">Gross</th>
-                                        <th class="px-3 py-3 text-right">PPN</th>
+                                        <th
+                                            v-for="column in [
+                                                ['ket', 'Status'],
+                                                ['barkos', 'Barkos'],
+                                                ['id_sup', 'Supplier'],
+                                                ['prdcd', 'PLU'],
+                                                ['prd_deskripsipanjang', 'Deskripsi'],
+                                                ['nopo', 'No. PO'],
+                                                ['no_bpb', 'No. BPB'],
+                                                ['antrian', 'Antrian'],
+                                                ['urutpo', 'Urut PO'],
+                                                ['acost', 'Acost', true],
+                                                ['hrg_beli', 'Harga Beli', true],
+                                                ['tpod_qtypo', 'Qty PO', true],
+                                                ['qty_inputpo', 'Qty Faktur', true],
+                                                ['qtybpb', 'Qty BPB', true],
+                                                ['bpbctn', 'BPB Ctn', true],
+                                                ['persen', 'P%', true],
+                                                ['dpp', 'DPP', true],
+                                                ['rp_bpb', 'Rp BPB', true],
+                                                ['mstd_gross', 'Gross', true],
+                                                ['mstd_ppnrph', 'PPN', true],
+                                            ]"
+                                            :key="column[0]"
+                                            class="cursor-pointer select-none px-3 py-3"
+                                            :class="column[2] ? 'text-right' : ''"
+                                            :aria-sort="sortAria('items', column[0])"
+                                            tabindex="0"
+                                            @click="toggleSort('items', column[0])"
+                                            @keydown.enter.prevent="toggleSort('items', column[0])"
+                                            @keydown.space.prevent="toggleSort('items', column[0])"
+                                        >
+                                            {{ column[1] }}
+                                            <span class="ml-1 text-cyan-700 dark:text-cyan-300" aria-hidden="true">{{ sortIcon('items', column[0]) }}</span>
+                                        </th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -589,65 +747,98 @@ const closeSupplierModal = () => {
                 >
                     {{ supplierReturnError }}
                 </p>
-                <div
-                    v-else
-                    class="max-h-[65vh] overflow-auto rounded-xl border border-gray-200 dark:border-gray-700"
-                >
-                    <table class="w-full min-w-[900px] text-sm">
-                        <thead
-                            class="sticky top-0 bg-cyan-50 text-left text-xs uppercase tracking-wide text-gray-600 dark:bg-gray-800 dark:text-gray-300"
+                <div v-else class="space-y-3">
+                    <div class="flex flex-col gap-2 sm:flex-row">
+                        <input
+                            v-model="supplierReturnSearch"
+                            type="search"
+                            aria-label="Cari pada tabel retur supplier"
+                            placeholder="Cari PLU, deskripsi, status..."
+                            class="min-h-10 w-full rounded-xl border border-cyan-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-[0_0_10px_rgba(34,211,238,0.15)] outline-none focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/40 dark:border-cyan-900 dark:bg-gray-950 dark:text-white"
+                        />
+                        <button
+                            type="button"
+                            class="min-h-10 shrink-0 rounded-xl border border-cyan-300 px-4 py-2 text-sm font-bold text-cyan-800 transition hover:bg-cyan-50 disabled:cursor-wait disabled:opacity-60 dark:border-cyan-800 dark:text-cyan-200 dark:hover:bg-cyan-950"
+                            :disabled="copyingTable"
+                            @click="copyTable('supplier-return-table', supplierReturnCopyMessage)"
                         >
-                            <tr>
-                                <th class="px-3 py-3">PLU</th>
-                                <th class="px-3 py-3">Deskripsi</th>
-                                <th class="px-3 py-3">Kode Supplier</th>
-                                <th class="px-3 py-3">Nama Supplier</th>
-                                <th class="px-3 py-3 text-right">Stok</th>
-                                <th class="px-3 py-3">Status</th>
-                                <th class="px-3 py-3">Keterangan</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr
-                                v-for="row in supplierReturnRows"
-                                :key="row.plu"
-                                class="border-t border-gray-100 odd:bg-white even:bg-gray-50 dark:border-gray-800 dark:odd:bg-gray-900 dark:even:bg-gray-800/60"
+                            {{ copyingTable ? "Menyalin..." : "Salin seluruh tabel" }}
+                        </button>
+                    </div>
+                    <p
+                        v-if="supplierReturnCopyMessage"
+                        class="text-sm text-cyan-800 dark:text-cyan-200"
+                        role="status"
+                        aria-live="polite"
+                    >
+                        {{ supplierReturnCopyMessage }}
+                    </p>
+                    <div class="max-h-[65vh] overflow-auto rounded-xl border border-gray-200 dark:border-gray-700">
+                        <table id="supplier-return-table" class="w-full min-w-[900px] text-sm">
+                            <thead
+                                class="sticky top-0 bg-cyan-50 text-left text-xs uppercase tracking-wide text-gray-600 dark:bg-gray-800 dark:text-gray-300"
                             >
-                                <td class="whitespace-nowrap px-3 py-3 font-semibold">{{ row.plu }}</td>
-                                <td class="min-w-56 px-3 py-3">{{ row.desk }}</td>
-                                <td class="whitespace-nowrap px-3 py-3">{{ row.kodesupplier }}</td>
-                                <td class="px-3 py-3">{{ row.namasupplier }}</td>
-                                <td class="whitespace-nowrap px-3 py-3 text-right">{{ formatNumber(row.stock) }}</td>
-                                <td class="px-3 py-3">{{ row.status || "—" }}</td>
-                                <td class="px-3 py-3">
-                                    <span
-                                        class="inline-flex rounded-full px-2.5 py-1 text-xs font-bold"
-                                        :class="
-                                            row.ket === 'BISA'
-                                                ? statusClass('SELESAI')
-                                                : 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200'
-                                        "
+                                <tr>
+                                    <th
+                                        v-for="column in [
+                                            ['plu', 'PLU'],
+                                            ['desk', 'Deskripsi'],
+                                            ['kodesupplier', 'Kode Supplier'],
+                                            ['namasupplier', 'Nama Supplier'],
+                                            ['stock', 'Stok', true],
+                                            ['status', 'Status'],
+                                            ['ket', 'Keterangan'],
+                                        ]"
+                                        :key="column[0]"
+                                        class="cursor-pointer select-none px-3 py-3"
+                                        :class="column[2] ? 'text-right' : ''"
+                                        :aria-sort="sortAria('supplierReturns', column[0])"
+                                        tabindex="0"
+                                        @click="toggleSort('supplierReturns', column[0])"
+                                        @keydown.enter.prevent="toggleSort('supplierReturns', column[0])"
+                                        @keydown.space.prevent="toggleSort('supplierReturns', column[0])"
                                     >
-                                        {{ row.ket }}
-                                    </span>
-                                </td>
-                            </tr>
-                            <tr
-                                v-if="
-                                    !supplierReturnLoading &&
-                                    !supplierReturnError &&
-                                    supplierReturnRows.length === 0
-                                "
-                            >
-                                <td
-                                    colspan="7"
-                                    class="px-4 py-10 text-center text-gray-500"
+                                        {{ column[1] }}
+                                        <span class="ml-1 text-cyan-700 dark:text-cyan-300" aria-hidden="true">{{ sortIcon('supplierReturns', column[0]) }}</span>
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr
+                                    v-for="row in visibleSupplierReturnRows"
+                                    :key="row.plu"
+                                    class="border-t border-gray-100 odd:bg-white even:bg-gray-50 dark:border-gray-800 dark:odd:bg-gray-900 dark:even:bg-gray-800/60"
                                 >
-                                    Tidak ada stok retur untuk supplier ini.
-                                </td>
-                            </tr>
-                        </tbody>
-                    </table>
+                                    <td class="whitespace-nowrap px-3 py-3 font-semibold">{{ row.plu }}</td>
+                                    <td class="min-w-56 px-3 py-3">{{ row.desk }}</td>
+                                    <td class="whitespace-nowrap px-3 py-3">{{ row.kodesupplier }}</td>
+                                    <td class="px-3 py-3">{{ row.namasupplier }}</td>
+                                    <td class="whitespace-nowrap px-3 py-3 text-right">{{ formatNumber(row.stock) }}</td>
+                                    <td class="px-3 py-3">{{ row.status || "—" }}</td>
+                                    <td class="px-3 py-3">
+                                        <span
+                                            class="inline-flex rounded-full px-2.5 py-1 text-xs font-bold"
+                                            :class="
+                                                row.ket === 'BISA'
+                                                    ? statusClass('SELESAI')
+                                                    : 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200'
+                                            "
+                                        >
+                                            {{ row.ket }}
+                                        </span>
+                                    </td>
+                                </tr>
+                                <tr v-if="visibleSupplierReturnRows.length === 0">
+                                    <td
+                                        colspan="7"
+                                        class="px-4 py-10 text-center text-gray-500"
+                                    >
+                                        Tidak ada stok retur supplier yang cocok.
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </section>
         </Modal>

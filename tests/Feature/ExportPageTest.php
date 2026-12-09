@@ -62,6 +62,70 @@ class ExportPageTest extends TestCase
         $this->assertSame(1, $options->get('log-bpb-all')['maxPeriodMonths']);
         $this->assertNull($options->get('sales-permember')['maxPeriodMonths']);
         $this->assertSame(12, $options->get('sales-permember')['warningPeriodMonths']);
+        $this->assertSame('Target Sales Member', $options->get('target-sales-member')['label']);
+        $this->assertSame(['tglstart', 'tglend'], $options->get('target-sales-member')['filters']);
+        $this->assertSame(['tglstart', 'tglend'], $options->get('target-sales-member')['requiredFilters']);
+    }
+
+    public function test_target_sales_member_export_only_contains_months_in_the_selected_period(): void
+    {
+        Excel::fake();
+
+        $user = (new DatabaseUser)->forceFill(['userid' => 'SIM-TEST']);
+        $fileName = 'target-sales-member_2026-10-01_2026-12-31.xlsx';
+
+        $this->actingAs($user)
+            ->withSession(['selected_database' => 'spi1m_banjarbaru_sim'])
+            ->post(route('sales.export.download'), [
+                'laporan' => 'target-sales-member',
+                'tglstart' => '2026-10-01',
+                'tglend' => '2026-12-31',
+            ])
+            ->assertOk();
+
+        Excel::assertDownloaded($fileName, function (SalesReportExport $export): bool {
+            $query = $export->query();
+            $sql = $query->toSql();
+            $bindings = $query->getBindings();
+
+            return $query->getConnection() === DB::connection('spi1m_banjarbaru_sim')
+                && str_contains(strtolower($sql), '"tbmaster_customer"')
+                && str_contains(strtolower($sql), '"tbmaster_user"')
+                && str_contains(strtolower($sql), 'tm.tgt_kdmember as kdmember')
+                && str_contains(strtolower($sql), 'tc.cus_namamember as nama')
+                && str_contains(strtolower($sql), 'tc.cus_pic_member as idpic')
+                && str_contains(strtolower($sql), 'tu.username as namapic')
+                && str_contains(strtolower($sql), 'tm.tgt_tipe as tipe')
+                && str_contains(strtolower($sql), 'tm.tgt_target as target')
+                && str_contains(strtolower($sql), 'tm.tgt_tglawal as tglawal')
+                && str_contains(strtolower($sql), 'tm.tgt_tglakhir as tglakhir')
+                && str_contains(strtolower($sql), 'cus_kodeigr')
+                && in_array('1M', $bindings, true)
+                && str_contains($sql, '"SALES_OCT-26"')
+                && str_contains($sql, '"SALES_NOV-26"')
+                && str_contains($sql, '"SALES_DES-26"')
+                && ! str_contains($sql, '"SALES_SEP-26"')
+                && str_contains(strtolower($sql), "substr(jd.trjd_prdcd, 1, 6) || '0' not in")
+                && str_contains(strtolower($sql), 'tbmaster_plunonpromo')
+                && in_array('2026-10-01', $bindings, true)
+                && in_array('2026-12-31', $bindings, true)
+                && array_slice($export->headings(), 0, 8) === [
+                    'KDMEMBER',
+                    'NAMA',
+                    'IDPIC',
+                    'NAMAPIC',
+                    'TIPE',
+                    'TARGET',
+                    'TGLAWAL',
+                    'TGLAKHIR',
+                ]
+                && array_slice($export->headings(), 8) === [
+                    'KUNJUNGAN_OCT-26', 'STRUK_OCT-26', 'PRODMIX_OCT-26', 'SALES_OCT-26', 'STATUS_OCT-26',
+                    'KUNJUNGAN_NOV-26', 'STRUK_NOV-26', 'PRODMIX_NOV-26', 'SALES_NOV-26', 'STATUS_NOV-26',
+                    'KUNJUNGAN_DES-26', 'STRUK_DES-26', 'PRODMIX_DES-26', 'SALES_DES-26', 'STATUS_DES-26',
+                ]
+                && count($query->columns) === count($export->headings());
+        });
     }
 
     public function test_every_export_report_query_has_ordering_for_excel_chunking(): void
@@ -340,6 +404,8 @@ class ExportPageTest extends TestCase
         $this->assertStringContainsString('RSL_QTY_07 + RSL_QTY_08 + RSL_QTY_09', $sql);
         $this->assertStringContainsString("SLV_PERIODE = '202609'", $sql);
         $this->assertStringContainsString("pid = '092026'", $sql);
+        $this->assertStringContainsString('cus_kodeigr = ?', strtolower($sql));
+        $this->assertContains('1M', $query->getBindings());
         $this->assertStringNotContainsString('202309', $sql);
         $this->assertSame(89, count($query->columns));
         $this->travelBack();

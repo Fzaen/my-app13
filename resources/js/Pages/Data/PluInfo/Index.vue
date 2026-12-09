@@ -2956,7 +2956,7 @@ onUnmounted(() => {
                         </p>
                         <table
                             v-else
-                            class="w-full table-fixed border-collapse text-sm"
+                            class="w-max min-w-full table-auto border-collapse text-sm"
                         >
                             <thead
                                 class="sticky top-0 bg-gray-100 dark:bg-cyan-900/80"
@@ -2967,11 +2967,11 @@ onUnmounted(() => {
                                         :key="column"
                                         scope="col"
                                         :aria-sort="sortDirection('panel', column)"
-                                        class="break-words border border-gray-300 px-2 py-2 text-left font-semibold text-gray-700 dark:border-gray-700 dark:text-gray-200"
+                                        class="whitespace-nowrap border border-gray-300 px-2 py-2 text-left font-semibold text-gray-700 dark:border-gray-700 dark:text-gray-200"
                                     >
                                         <button
                                             type="button"
-                                            class="inline-flex max-w-full items-start gap-1 break-words text-left"
+                                            class="inline-flex items-start gap-1 whitespace-nowrap text-left"
                                             @click="toggleSort('panel', column)"
                                         >
                                             {{ humanizeColumn(column) }}
@@ -2994,7 +2994,7 @@ onUnmounted(() => {
                                     <td
                                         v-for="column in columnsFor(panelRows)"
                                         :key="column"
-                                        class="break-words border border-gray-200 px-2 py-2 text-gray-700 dark:border-gray-700 dark:text-gray-300"
+                                        class="whitespace-nowrap border border-gray-200 px-2 py-2 text-gray-700 dark:border-gray-700 dark:text-gray-300"
                                     >
                                         {{ displayValue(row[column], column) }}
                                     </td>

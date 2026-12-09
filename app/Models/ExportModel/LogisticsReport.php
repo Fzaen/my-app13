@@ -150,11 +150,13 @@ class LogisticsReport extends Model
         $sql = preg_replace('/--[^\r\n]*/', '', $sql) ?? $sql;
         $bindings = [];
         $sql = preg_replace_callback(
-            "/'(__EXPORT_TGLSTART__|__EXPORT_TGLEND__)'/",
-            static function (array $matches) use (&$bindings, $filters): string {
-                $bindings[] = $matches[1] === '__EXPORT_TGLSTART__'
-                    ? $filters['tglstart']
-                    : $filters['tglend'];
+            "/'(__EXPORT_TGLSTART__|__EXPORT_TGLEND__|__EXPORT_IGR_CODE__)'/",
+            static function (array $matches) use (&$bindings, $filters, $connection): string {
+                $bindings[] = match ($matches[1]) {
+                    '__EXPORT_TGLSTART__' => $filters['tglstart'],
+                    '__EXPORT_TGLEND__' => $filters['tglend'],
+                    '__EXPORT_IGR_CODE__' => PromotionCheck::memberIgrCode($connection->getName()),
+                };
 
                 return '?';
             },

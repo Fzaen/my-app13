@@ -56,6 +56,7 @@ final class ReportCatalog
         'sales-peritem-perbulan' => ['label' => 'Sales item per bulan', 'source' => 'sales'],
         'sales-permember' => ['label' => 'Sales per member', 'source' => 'sales'],
         'sales-permember-perbulan' => ['label' => 'Sales per member per bulan', 'source' => 'sales'],
+        'target-sales-member' => ['label' => 'Target Sales Member', 'source' => 'sales'],
         'sales-awb' => ['label' => 'Sales per AWB', 'source' => 'sales'],
         'sales-perstruk' => ['label' => 'Sales per struk', 'source' => 'sales'],
         'seles-armada-month-bytglpb-member' => [
@@ -142,6 +143,10 @@ final class ReportCatalog
      */
     public static function filtersFor(string $report): array
     {
+        if ($report === 'target-sales-member') {
+            return ['tglstart', 'tglend'];
+        }
+
         return match (self::REPORTS[$report]['source'] ?? null) {
             'sales' => [
                 'tglstart',

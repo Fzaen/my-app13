@@ -185,3 +185,12 @@ Vue components must have a single root element.
 - IMPORTANT: Activate `inertia-vue-development` when working with Inertia Vue client-side patterns.
 
 </laravel-boost-guidelines>
+
+## Shared data table conventions
+
+For data tables in pages, tab panels, and popups:
+
+- Provide a search field and a `Salin seluruh tabel` action side by side.
+- Make column headers sortable in both ascending and descending order, and expose the current sort direction accessibly.
+- Apply search, sorting, and copy consistently to the table currently shown without changing unrelated totals or data.
+- Preserve the application’s existing responsive layout, dark mode, and visual styling.

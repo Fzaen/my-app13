@@ -42,6 +42,30 @@ class LogisticsReceivingTest extends TestCase
             ->assertJsonValidationErrors(['search']);
     }
 
+    public function test_registered_members_include_usage_date_for_matching_member_and_promo(): void
+    {
+        $defaultConnection = DB::getDefaultConnection();
+        DB::setDefaultConnection('spi1m_banjarbaru_sim');
+
+        try {
+            $queries = DB::connection()->pretend(function (): void {
+                PromotionCheck::registeredMembers(['GLF73']);
+            });
+        } finally {
+            DB::setDefaultConnection($defaultConnection);
+        }
+
+        $this->assertCount(1, $queries);
+        $sql = strtolower($queries[0]['query']);
+        $this->assertStringContainsString('max(receipt.tgl_trans::date) as used_date', $sql);
+        $this->assertStringContainsString('from m_promosi_h as receipt', $sql);
+        $this->assertStringContainsString('from m_gift_h as receipt', $sql);
+        $this->assertStringContainsString('promo_usage.member_code = member.cbm_kodemember', $sql);
+        $this->assertStringContainsString('promo_usage.promo_code = member.cbm_kodepromosi', $sql);
+        $this->assertStringContainsString('promo_usage.member_code = member.gfm_kodemember', $sql);
+        $this->assertStringContainsString('promo_usage.promo_code = member.gfm_kodepromosi', $sql);
+    }
+
     public function test_authenticated_user_receives_promo_suggestions_from_code_and_name_search(): void
     {
         $response = null;

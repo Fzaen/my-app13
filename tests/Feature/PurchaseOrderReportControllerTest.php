@@ -116,23 +116,45 @@ class PurchaseOrderReportControllerTest extends TestCase
             ->assertSessionHasErrors(['tglstart', 'tglend']);
     }
 
-    public function test_pb_process_defaults_to_last_month_and_process_status(): void
+    public function test_pb_process_defaults_to_a_rolling_month_and_process_status(): void
     {
-        $this->travelTo(CarbonImmutable::parse('2026-11-13 12:00:00'));
+        $this->travelTo(CarbonImmutable::parse('2026-11-26 12:00:00'));
 
         $user = (new DatabaseUser)->forceFill(['userid' => 'SIM-TEST']);
 
-        $this->actingAs($user)
-            ->withSession(['selected_database' => self::DATABASE_SITE])
-            ->get(route('pb.reports.show', ['report' => 'pb-proses']))
-            ->assertInertia(
-                fn (Assert $page) => $page
-                    ->component('Pb/Report')
-                    ->where('filters.tglstart', '2026-10-01')
-                    ->where('filters.tglend', '2026-11-13')
-                    ->where('filters.recid', 'proses')
-                    ->etc()
-            );
+        DB::connection(self::DATABASE_SITE)->pretend(function () use ($user): void {
+            $this->actingAs($user)
+                ->withSession(['selected_database' => self::DATABASE_SITE])
+                ->get(route('pb.reports.show', ['report' => 'pb-proses']))
+                ->assertInertia(
+                    fn (Assert $page) => $page
+                        ->component('Pb/Report')
+                        ->where('filters.tglstart', '2026-10-26')
+                        ->where('filters.tglend', '2026-11-26')
+                        ->where('filters.recid', 'proses')
+                        ->etc()
+                );
+        });
+    }
+
+    public function test_pb_process_rolling_month_clamps_to_the_previous_month_end(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-03-31 12:00:00'));
+
+        $user = (new DatabaseUser)->forceFill(['userid' => 'SIM-TEST']);
+
+        DB::connection(self::DATABASE_SITE)->pretend(function () use ($user): void {
+            $this->actingAs($user)
+                ->withSession(['selected_database' => self::DATABASE_SITE])
+                ->get(route('pb.reports.show', ['report' => 'pb-proses']))
+                ->assertInertia(
+                    fn (Assert $page) => $page
+                        ->component('Pb/Report')
+                        ->where('filters.tglstart', '2026-02-28')
+                        ->where('filters.tglend', '2026-03-31')
+                        ->etc()
+                );
+        });
     }
 
     public function test_pb_kirim_list_defaults_to_indopaket_and_spi_pickups(): void
@@ -160,20 +182,22 @@ class PurchaseOrderReportControllerTest extends TestCase
     {
         $user = (new DatabaseUser)->forceFill(['userid' => 'SIM-TEST']);
 
-        $this->actingAs($user)
-            ->withSession(['selected_database' => self::DATABASE_SITE])
-            ->get(route('pb.reports.show', [
-                'report' => 'pb-proses',
-                'tglstart' => '2026-09-01',
-                'tglend' => '2026-09-07',
-                'page' => 3,
-            ]))
-            ->assertInertia(
-                fn (Assert $page) => $page
-                    ->component('Pb/Report')
-                    ->where('rows.current_page', 3)
-                    ->etc()
-            );
+        DB::connection(self::DATABASE_SITE)->pretend(function () use ($user): void {
+            $this->actingAs($user)
+                ->withSession(['selected_database' => self::DATABASE_SITE])
+                ->get(route('pb.reports.show', [
+                    'report' => 'pb-proses',
+                    'tglstart' => '2026-09-01',
+                    'tglend' => '2026-09-07',
+                    'page' => 3,
+                ]))
+                ->assertInertia(
+                    fn (Assert $page) => $page
+                        ->component('Pb/Report')
+                        ->where('rows.current_page', 3)
+                        ->etc()
+                );
+        });
     }
 
     public function test_pb_process_page_rejects_periods_longer_than_six_months(): void
@@ -387,6 +411,19 @@ class PurchaseOrderReportControllerTest extends TestCase
         $this->assertCount(23, $export->map($row));
     }
 
+    public function test_pb_proses_binds_the_branch_code_before_the_dsp_date_range(): void
+    {
+        $query = PbDateReport::query([
+            'tglstart' => '2026-09-01',
+            'tglend' => '2026-09-07',
+            'recid' => 'all',
+        ], self::DATABASE_SITE);
+
+        $this->assertSame('1M', $query->getBindings()[12]);
+        $this->assertSame('2026-09-01', $query->getBindings()[13]);
+        $this->assertSame('2026-09-08', $query->getBindings()[14]);
+    }
+
     public function test_pb_date_query_includes_tms_pin_status_and_oldest_pb_ordering(): void
     {
         $query = PbDateReport::query([
@@ -407,6 +444,8 @@ class PurchaseOrderReportControllerTest extends TestCase
         $this->assertStringContainsString('ind.ads_kode', $sql);
         $this->assertStringContainsString('COUNT(*) AS LOYALTY', $sql);
         $this->assertStringContainsString('ly_tgl_kirim IS NULL', $sql);
+        $this->assertStringContainsString('c.cus_kodeigr = ?', strtolower($sql));
+        $this->assertContains('1M', $query->getBindings());
         $this->assertStringContainsString(
             'order by "pb_tgl"."tgl" asc, "pb_tgl"."pb" asc',
             $sql,
@@ -456,6 +495,8 @@ class PurchaseOrderReportControllerTest extends TestCase
             $this->assertContains('%Ambil%', $bindings);
             $this->assertContains('5', $bindings);
             $this->assertContains('1', $bindings);
+            $this->assertStringContainsString('cus_kodeigr', strtolower($query->toSql()));
+            $this->assertContains('1M', $bindings);
         }
     }
 

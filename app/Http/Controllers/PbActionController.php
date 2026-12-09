@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\ExportModel\PbDateReport;
+use App\Models\ExportModel\PromotionCheck;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
@@ -198,6 +199,7 @@ class PbActionController extends Controller
                 'kdmm' => $input['kdmm'],
                 'namamm' => $connection->table('tbmaster_customer')
                     ->where('cus_kodemember', $input['kdmm'])
+                    ->where('cus_kodeigr', PromotionCheck::memberIgrCode($connection->getName()))
                     ->value('cus_namamember'),
             ],
             'loyaltyRecords' => $loyaltyRecords
@@ -241,6 +243,7 @@ class PbActionController extends Controller
                 'code' => $input['kdmm'],
                 'name' => $connection->table('tbmaster_customer')
                     ->where('cus_kodemember', $input['kdmm'])
+                    ->where('cus_kodeigr', PromotionCheck::memberIgrCode($connection->getName()))
                     ->value('cus_namamember'),
             ],
             'records' => $records,
@@ -436,11 +439,12 @@ class PbActionController extends Controller
     {
         $pb = rtrim(substr((string) $identifiers['nopb'], 0, 7), '/');
         $notrans = str_pad((string) $identifiers['notrans'], 5, '0', STR_PAD_LEFT);
+        $memberIgrCode = PromotionCheck::memberIgrCode($connection->getName());
 
         $receipt = $this->temporaryTable($connection, 'hadiah as gift')
-            ->leftJoin('tbmaster_customer as customer', function (JoinClause $join): void {
+            ->leftJoin('tbmaster_customer as customer', function (JoinClause $join) use ($memberIgrCode): void {
                 $join->on('customer.cus_kodemember', '=', 'gift.hdh_mm')
-                    ->where('customer.cus_kodeigr', '=', '1M');
+                    ->where('customer.cus_kodeigr', '=', $memberIgrCode);
             })
             ->leftJoin(
                 config('database.temporary_schema', 'tmp').'.promo_ads as promo',
@@ -489,10 +493,12 @@ class PbActionController extends Controller
     {
         $startDate = CarbonImmutable::createFromFormat('!Y-m-d', $identifiers['tglpb']);
         $endDate = $startDate->addDay();
-        $order = DB::connection()->table('tbtr_obi_h as order_header')
-            ->leftJoin('tbmaster_customer as customer', function (JoinClause $join): void {
+        $connection = DB::connection();
+        $memberIgrCode = PromotionCheck::memberIgrCode($connection->getName());
+        $order = $connection->table('tbtr_obi_h as order_header')
+            ->leftJoin('tbmaster_customer as customer', function (JoinClause $join) use ($memberIgrCode): void {
                 $join->on('customer.cus_kodemember', '=', 'order_header.obi_kdmember')
-                    ->where('customer.cus_kodeigr', '=', '1M');
+                    ->where('customer.cus_kodeigr', '=', $memberIgrCode);
             })
             ->selectRaw("RTRIM(SUBSTR(order_header.obi_nopb, 1, 7), '/') AS pb")
             ->selectRaw('DATE(order_header.obi_tglpb) AS obi_tglpb')

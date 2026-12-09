@@ -74,6 +74,7 @@ class PromotionCheckTabExport extends TextColumnValueBinder implements FromColle
                 'member_code',
                 'member_name',
                 'promo_code',
+                'used_date',
             ],
             'headings' => [
                 'Jenis',
@@ -81,6 +82,7 @@ class PromotionCheckTabExport extends TextColumnValueBinder implements FromColle
                 'Member',
                 'Nama',
                 'Kode Promo',
+                'Tgl Gunakan',
             ],
         ],
         'details' => [

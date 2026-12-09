@@ -181,7 +181,7 @@ class PurchaseOrderReportController extends Controller
     {
         $defaults = [
             'tglstart' => $report === 'pb-proses'
-                ? now()->startOfMonth()->subMonthNoOverflow()->toDateString()
+                ? CarbonImmutable::now()->subMonthNoOverflow()->toDateString()
                 : now()->subDays(6)->toDateString(),
             'tglend' => now()->toDateString(),
             ...(self::DEFAULT_FILTERS[$report] ?? []),

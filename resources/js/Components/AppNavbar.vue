@@ -47,20 +47,24 @@ const dateInputValue = (date) => {
 };
 
 const reportDateEnd = new Date();
-const reportDateStart = new Date(reportDateEnd);
-reportDateStart.setDate(1);
-reportDateStart.setMonth(reportDateStart.getMonth() - 1);
 const reportDateLastSevenDays = new Date(reportDateEnd);
 reportDateLastSevenDays.setDate(reportDateLastSevenDays.getDate() - 6);
 
-const reportHref = (report, filters = {}, startDate = reportDateStart) => {
+const reportHref = (report, filters = {}, startDate = null) => {
+    const dateFilters = startDate
+        ? {
+              tglstart: dateInputValue(startDate),
+              tglend: dateInputValue(reportDateEnd),
+          }
+        : {};
     const query = new URLSearchParams({
-        tglstart: dateInputValue(startDate),
-        tglend: dateInputValue(reportDateEnd),
+        ...dateFilters,
         ...filters,
     });
 
-    return `${route("pb.reports.show", { report })}?${query.toString()}`;
+    const queryString = query.toString();
+
+    return `${route("pb.reports.show", { report })}${queryString ? `?${queryString}` : ""}`;
 };
 
 const navigationMenus = [
@@ -128,8 +132,13 @@ const navigationMenus = [
         ],
     },
     {
+        label: "Monitoring",
+        items: [{ label: "PB", route: "monitoring.pb" }],
+    },
+    {
         label: "Info",
         items: [
+            { label: "Detail Member", route: "info.member" },
             { label: "Detail PLU", route: "plu.info" },
             { label: "Detail Promo", route: "info.promo" },
         ],
@@ -158,8 +167,34 @@ const navigationMenus = [
                           label: "FAQ",
                           children: [
                               {
+                                  label: "Daftar Manual Book",
+                                  route: "manual-book.faq.index",
+                              },
+                              {
                                   label: "BA Online",
                                   route: "manual-book.faq.ba-online",
+                              },
+                          ],
+                      },
+                      {
+                          label: "LINK HO",
+                          route: "manual-book.links.ho",
+                      },
+                      {
+                          label: "EDP",
+                          children: [
+                              {
+                                  label: "Query",
+                                  route: "manual-book.edp.query",
+                              },
+                          ],
+                      },
+                      {
+                          label: "Cek",
+                          children: [
+                              {
+                                  label: "Actual Sales",
+                                  route: "manual-book.actual-sales",
                               },
                           ],
                       },

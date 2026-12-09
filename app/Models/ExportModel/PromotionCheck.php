@@ -35,7 +35,7 @@ class PromotionCheck
                 cbh_namapromosi AS promo_name,
                 TO_CHAR(cbh_tglawal, 'DD-MON-YY') AS start_date,
                 TO_CHAR(cbh_tglakhir, 'DD-MON-YY') AS end_date,
-                'POTONGAN' AS mechanism,
+                cbh_mekanisme AS mechanism,
                 cbh_cashback AS value,
                 cbh_create_by AS created_by,
                 cbh_minrphprodukpromo AS minimum
@@ -100,6 +100,8 @@ class PromotionCheck
      */
     public static function recipients(array $codes): Collection
     {
+        $connection = DB::connection();
+        $igrCode = self::memberIgrCode($connection->getName());
         $placeholders = implode(',', array_fill(0, count($codes), '?'));
         $sql = <<<SQL
             SELECT
@@ -117,6 +119,7 @@ class PromotionCheck
             FROM m_promosi_h AS receipt
             LEFT JOIN tbmaster_customer AS customer
                 ON customer.cus_kodemember = receipt.kd_member
+                AND customer.cus_kodeigr = ?
             LEFT JOIN tbtr_obi_h AS obi
                 ON obi.obi_kdmember = receipt.kd_member
                 AND obi.obi_nostruk = receipt.trans_no
@@ -141,6 +144,7 @@ class PromotionCheck
             FROM m_gift_h AS receipt
             LEFT JOIN tbmaster_customer AS customer
                 ON customer.cus_kodemember = receipt.kd_member
+                AND customer.cus_kodeigr = ?
             LEFT JOIN tbtr_obi_h AS obi
                 ON obi.obi_kdmember = receipt.kd_member
                 AND obi.obi_nostruk = receipt.trans_no
@@ -150,7 +154,12 @@ class PromotionCheck
             ORDER BY transaction_date DESC
             SQL;
 
-        return collect(DB::connection()->select($sql, [...$codes, ...$codes]));
+        return collect($connection->select($sql, [
+            $igrCode,
+            ...$codes,
+            $igrCode,
+            ...$codes,
+        ]));
     }
 
     /**
@@ -159,18 +168,31 @@ class PromotionCheck
      */
     public static function registeredMembers(array $codes): Collection
     {
+        $connection = DB::connection();
         $placeholders = implode(',', array_fill(0, count($codes), '?'));
-        $igrCode = self::memberIgrCode();
+        $igrCode = self::memberIgrCode($connection->getName());
         $sql = <<<SQL
             SELECT
                 'CASHBACK' AS promotion_type,
                 CASE WHEN member.cbm_recordid IS NULL THEN 'OK' ELSE member.cbm_recordid END AS status,
                 member.cbm_kodemember AS member_code,
                 customer.cus_namamember AS member_name,
-                member.cbm_kodepromosi AS promo_code
+                member.cbm_kodepromosi AS promo_code,
+                TO_CHAR(promo_usage.used_date, 'DD-MON-YY') AS used_date
             FROM tbtr_cashback_member AS member
             LEFT JOIN tbmaster_customer AS customer
                 ON customer.cus_kodemember = member.cbm_kodemember
+            LEFT JOIN (
+                SELECT
+                    receipt.kd_member AS member_code,
+                    receipt.kd_promosi AS promo_code,
+                    MAX(receipt.tgl_trans::date) AS used_date
+                FROM m_promosi_h AS receipt
+                WHERE receipt.kd_promosi IN ({$placeholders})
+                GROUP BY receipt.kd_member, receipt.kd_promosi
+            ) AS promo_usage
+                ON promo_usage.member_code = member.cbm_kodemember
+                AND promo_usage.promo_code = member.cbm_kodepromosi
             WHERE member.cbm_kodepromosi IN ({$placeholders})
                 AND customer.cus_kodeigr = ?
 
@@ -181,18 +203,32 @@ class PromotionCheck
                 CASE WHEN member.gfm_recordid IS NULL THEN 'OK' ELSE member.gfm_recordid END AS status,
                 member.gfm_kodemember AS member_code,
                 customer.cus_namamember AS member_name,
-                member.gfm_kodepromosi AS promo_code
+                member.gfm_kodepromosi AS promo_code,
+                TO_CHAR(promo_usage.used_date, 'DD-MON-YY') AS used_date
             FROM tbtr_gift_member AS member
             LEFT JOIN tbmaster_customer AS customer
                 ON customer.cus_kodemember = member.gfm_kodemember
+            LEFT JOIN (
+                SELECT
+                    receipt.kd_member AS member_code,
+                    receipt.kd_promosi AS promo_code,
+                    MAX(receipt.tgl_trans::date) AS used_date
+                FROM m_gift_h AS receipt
+                WHERE receipt.kd_promosi IN ({$placeholders})
+                GROUP BY receipt.kd_member, receipt.kd_promosi
+            ) AS promo_usage
+                ON promo_usage.member_code = member.gfm_kodemember
+                AND promo_usage.promo_code = member.gfm_kodepromosi
             WHERE member.gfm_kodepromosi IN ({$placeholders})
                 AND customer.cus_kodeigr = ?
             ORDER BY member_code
             SQL;
 
-        return collect(DB::connection()->select($sql, [
+        return collect($connection->select($sql, [
+            ...$codes,
             ...$codes,
             $igrCode,
+            ...$codes,
             ...$codes,
             $igrCode,
         ]));
@@ -238,6 +274,7 @@ class PromotionCheck
                 ON product.prd_prdcd = detail.cbd_prdcd
             WHERE detail.cbd_kodepromosi IN ({$placeholders})
                 AND product.prd_recordid IS NULL
+                AND product.prd_deskripsipanjang IS NOT NULL
 
             UNION ALL
 
@@ -257,6 +294,7 @@ class PromotionCheck
             LEFT JOIN tbmaster_prodmast AS product
                 ON product.prd_prdcd = detail.gfd_prdcd
             WHERE detail.gfd_kodepromosi IN ({$placeholders})
+                AND product.prd_deskripsipanjang IS NOT NULL
             ORDER BY promo_code, plu
             SQL;
 

@@ -5,6 +5,7 @@ namespace App\Exports;
 use App\Models\ExportModel\LogisticsReport;
 use App\Models\ExportModel\PurchaseOrderReport;
 use App\Models\ExportModel\ReportCatalog;
+use App\Models\ExportModel\SalesReport;
 use Illuminate\Database\Query\Builder;
 use Maatwebsite\Excel\Concerns\FromQuery;
 use Maatwebsite\Excel\Concerns\WithCustomChunkSize;
@@ -75,6 +76,7 @@ class SalesReportExport extends TextColumnValueBinder implements FromQuery, With
                 'TGLREGISTRASI', 'OUTLET', 'SUB_OUTLET', 'NAMAOUTLET', 'NAMASUBOUTLET', 'KUNJUNGAN',
                 'PRODUK', 'DTL_GROSS', 'DTL_NETTO', 'DTL_MARGIN', 'ISK', 'QTY',
             ],
+            'target-sales-member' => $this->targetSalesMemberHeadings(),
             'sales-awb' => [
                 'OBI_NOPB', 'OBI_TGLPB', 'OBI_KDMEMBER', 'CUS_NAMAMEMBER', 'AWI_NOAWB', 'ONGKIR_CUSTOMER',
                 'ONGKIR_POTONGAN', 'ONGKIR_TOTAL', 'DSP_NOLISTING', 'OBI_TGLSTRUK', 'OBI_TTLORDER',
@@ -179,6 +181,29 @@ class SalesReportExport extends TextColumnValueBinder implements FromQuery, With
             'log-tac' => LogisticsReport::headings($this->report),
             default => throw new UnexpectedValueException("Unsupported export report [{$this->report}]."),
         };
+    }
+
+    /** @return list<string> */
+    private function targetSalesMemberHeadings(): array
+    {
+        $headings = [
+            'KDMEMBER',
+            'NAMA',
+            'IDPIC',
+            'NAMAPIC',
+            'TIPE',
+            'TARGET',
+            'TGLAWAL',
+            'TGLAKHIR',
+        ];
+
+        foreach (SalesReport::targetSalesMemberPeriods($this->filters) as $period) {
+            foreach (['KUNJUNGAN', 'STRUK', 'PRODMIX', 'SALES', 'STATUS'] as $metric) {
+                $headings[] = $metric.'_'.$period['label'];
+            }
+        }
+
+        return $headings;
     }
 
     /**

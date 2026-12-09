@@ -84,6 +84,20 @@ class PromotionCheckExportTest extends TestCase
             $this->assertStringContainsString($table, $sql);
         }
 
+        if ($tab === 'recipients') {
+            $this->assertSame(['1M', 'GLF73', '1M', 'GLF73'], $promotionQuery['bindings']);
+            $this->assertStringContainsString('cus_kodeigr', $sql);
+        }
+
+        if ($tab === 'descriptions') {
+            $this->assertStringContainsString('cbh_mekanisme as mechanism', $sql);
+            $this->assertStringContainsString('gfh_mekanisme as mechanism', $sql);
+        }
+
+        if ($tab === 'details') {
+            $this->assertSame(2, substr_count($sql, 'product.prd_deskripsipanjang is not null'));
+        }
+
         Excel::assertDownloaded(
             "detail-promo-{$tab}.xlsx",
             fn (PromotionCheckTabExport $export): bool => $export->headings() === $headings,
@@ -108,7 +122,7 @@ class PromotionCheckExportTest extends TestCase
             ],
             'registered' => [
                 'registered',
-                ['Jenis', 'Status', 'Member', 'Nama', 'Kode Promo'],
+                ['Jenis', 'Status', 'Member', 'Nama', 'Kode Promo', 'Tgl Gunakan'],
                 ['tbtr_cashback_member', 'tbtr_gift_member'],
             ],
             'details' => [

@@ -6,6 +6,7 @@ import PbLocationPreview from "@/Components/PbLocationPreview.vue";
 import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout.vue";
 import { Head, Link, router, useForm, usePage } from "@inertiajs/vue3";
 import { copyTextToClipboard } from "@/clipboard";
+import { filterAndSortTableRows } from "@/tableUtils";
 
 const props = defineProps({
     report: {
@@ -176,6 +177,26 @@ const cashbackColumns = [
     ["kelipatan", "KLPTN"],
     ["cb_amount", "CB ORDER/REAL"],
 ];
+const driverColumns = [
+    ["no_awb", "No AWB"],
+    ["order_number", "PB"],
+    ["process_type", "Status"],
+    ["member_name", "Member"],
+    ["handover_date", "Tanggal"],
+    ["handover_time", "Jam"],
+    ["cod_value", "RPH"],
+    ["driver_id", "Driver ID"],
+    ["driver_name", "Nama Driver"],
+    ["driver_phone", "HP"],
+    ["vehicle_number", "Plat"],
+];
+const loyaltyColumns = [
+    ["program", "Program"],
+    ["gift", "Hadiah"],
+    ["period", "Periode"],
+    ["sent_at", "Tgl Kirim"],
+    ["signature", "TTD"],
+];
 const cashbackColumnWidths = {
     kode_promo: "14%",
     plu: "42%",
@@ -212,6 +233,9 @@ const driverModalOpen = ref(false);
 const driverLoading = ref(false);
 const driverError = ref("");
 const driverRecords = ref([]);
+const driverSearch = ref("");
+const driverSort = ref({ column: "", direction: "asc" });
+const driverCopyMessage = ref("");
 const selectedDriverPb = ref("");
 const requestModalOpen = ref(false);
 const requestLoading = ref(false);
@@ -303,6 +327,9 @@ const loyaltyLoading = ref(false);
 const loyaltyError = ref("");
 const loyaltyMember = ref({ code: "", name: "" });
 const loyaltyRecords = ref([]);
+const loyaltySearch = ref("");
+const loyaltySort = ref({ column: "", direction: "asc" });
+const loyaltyCopyMessage = ref("");
 const selectedLoyaltyRow = ref(null);
 const loyaltyEditingRecord = ref(null);
 const validationErrors = computed(() =>
@@ -310,11 +337,72 @@ const validationErrors = computed(() =>
 );
 const successMessage = computed(() => page.props.flash?.success ?? "");
 
+const toggleModalSort = (state, column) => {
+    const current = state.value;
+
+    state.value = {
+        column,
+        direction:
+            current.column === column && current.direction === "asc"
+                ? "desc"
+                : "asc",
+    };
+};
+
+const toggleDriverSort = (column) => toggleModalSort(driverSort, column);
+const toggleLoyaltySort = (column) => toggleModalSort(loyaltySort, column);
+
+const modalSortIcon = (state, column) => {
+    if (state.column !== column) {
+        return "↕";
+    }
+
+    return state.direction === "asc" ? "↑" : "↓";
+};
+
+const modalSortAria = (state, column) => {
+    if (state.column !== column) {
+        return "none";
+    }
+
+    return state.direction === "asc" ? "ascending" : "descending";
+};
+
+const filterRows = (rows, search) => {
+    const term = search.trim().toLocaleLowerCase("id-ID");
+
+    if (!term) {
+        return rows;
+    }
+
+    return rows.filter((row) =>
+        Object.values(row).some((value) =>
+            String(value ?? "")
+                .toLocaleLowerCase("id-ID")
+                .includes(term),
+        ),
+    );
+};
+
 const filteredItemDetails = computed(() =>
     filterRows(itemDetails.value, itemDetailsSearch.value),
 );
 const filteredCashbackRows = computed(() =>
     filterRows(cashbackRows.value, cashbackSearch.value),
+);
+const filteredDriverRows = computed(() =>
+    filterAndSortTableRows(
+        driverRecords.value,
+        driverSearch.value,
+        driverSort.value,
+    ),
+);
+const filteredLoyaltyRows = computed(() =>
+    filterAndSortTableRows(
+        loyaltyRecords.value,
+        loyaltySearch.value,
+        loyaltySort.value,
+    ),
 );
 
 const ketOptions = [
@@ -858,22 +946,6 @@ const closeItemDetailsModal = () => {
     itemDetailsModalOpen.value = false;
 };
 
-const filterRows = (rows, search) => {
-    const term = search.trim().toLocaleLowerCase("id-ID");
-
-    if (!term) {
-        return rows;
-    }
-
-    return rows.filter((row) =>
-        Object.values(row).some((value) =>
-            String(value ?? "")
-                .toLocaleLowerCase("id-ID")
-                .includes(term),
-        ),
-    );
-};
-
 const formatDetailValue = (value, key) => {
     if (value === null || value === undefined || value === "") {
         return "-";
@@ -927,7 +999,13 @@ const cashbackValue = (key, row) => {
     return formatDetailValue(row[key], key);
 };
 
-const copyLocalTable = async (message, headers, rows, valueForRow) => {
+const copyLocalTable = async (
+    message,
+    headers,
+    rows,
+    valueForRow,
+    messageState = detailCopyMessage,
+) => {
     const values = [
         headers.map(([, label]) => label),
         ...rows.map((row, index) =>
@@ -965,11 +1043,11 @@ const copyLocalTable = async (message, headers, rows, valueForRow) => {
         }
 
         copyFallbackOpen.value = false;
-        detailCopyMessage.value = `${new Intl.NumberFormat("id-ID").format(rows.length)} baris ${message} berhasil disalin.`;
+        messageState.value = `${new Intl.NumberFormat("id-ID").format(rows.length)} baris ${message} berhasil disalin.`;
     } catch (error) {
         copyFallbackText.value = text;
         copyFallbackOpen.value = true;
-        detailCopyMessage.value =
+        messageState.value =
             error instanceof Error
                 ? `Browser membatasi salin otomatis (${error.message}). Tekan Ctrl+C pada isi yang sudah dipilih.`
                 : "Browser membatasi salin otomatis. Tekan Ctrl+C pada isi yang sudah dipilih.";
@@ -1006,10 +1084,33 @@ const copyCashbackDetails = () =>
         filteredCashbackRows.value,
         cashbackValue,
     );
+const copyDriverRows = () =>
+    copyLocalTable(
+        "driver",
+        driverColumns,
+        filteredDriverRows.value,
+        (key, row) =>
+            key === "cod_value"
+                ? formatCell(row.cod_value, "ttl_order", row)
+                : row[key] ?? "-",
+        driverCopyMessage,
+    );
+const copyLoyaltyRows = () =>
+    copyLocalTable(
+        "loyalty",
+        loyaltyColumns,
+        filteredLoyaltyRows.value,
+        (key, row) =>
+            key === "sent_at" ? formatShortDate(row.sent_at) : row[key] ?? "-",
+        loyaltyCopyMessage,
+    );
 
 const openDriverModal = async (row) => {
     selectedDriverPb.value = row.pb;
     driverRecords.value = [];
+    driverSearch.value = "";
+    driverSort.value = { column: "", direction: "asc" };
+    driverCopyMessage.value = "";
     driverError.value = "";
     driverLoading.value = true;
     driverModalOpen.value = true;
@@ -1038,6 +1139,9 @@ const openLoyaltyModal = async (row) => {
     selectedLoyaltyRow.value = row;
     loyaltyMember.value = { code: row.obi_kdmember, name: row.cus_namamember };
     loyaltyRecords.value = [];
+    loyaltySearch.value = "";
+    loyaltySort.value = { column: "", direction: "asc" };
+    loyaltyCopyMessage.value = "";
     loyaltyEditingRecord.value = null;
     loyaltyError.value = "";
     loyaltyLoading.value = true;
@@ -1980,35 +2084,76 @@ const dateTimeParts = (value) => {
                 >
                     Tidak ada data driver untuk PB ini.
                 </p>
-                <div v-else class="max-h-[calc(100vh-12rem)] overflow-auto rounded-lg border border-gray-200 dark:border-gray-700">
-                    <table class="w-full min-w-max text-sm">
-                        <thead class="bg-amber-100 text-gray-800 dark:bg-cyan-900/80 dark:text-gray-100">
-                            <tr>
-                                <th v-for="heading in ['No AWB', 'PB', 'Status', 'Member', 'Tanggal', 'Jam', 'RPH', 'Driver ID', 'Nama Driver', 'HP', 'Plat']" :key="heading" class="whitespace-nowrap px-3 py-2 text-left font-semibold">
-                                    {{ heading }}
-                                </th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr
-                                v-for="(driver, index) in driverRecords"
-                                :key="`${driver.order_number}-${driver.no_awb}-${index}`"
-                                class="border-t border-gray-200 text-gray-700 dark:border-gray-700 dark:text-gray-200"
-                            >
-                                <td class="whitespace-nowrap px-3 py-2">{{ driver.no_awb || "-" }}</td>
-                                <td class="whitespace-nowrap px-3 py-2">{{ driver.order_number || "-" }}</td>
-                                <td class="whitespace-nowrap px-3 py-2">{{ driver.process_type || "-" }}</td>
-                                <td class="whitespace-nowrap px-3 py-2">{{ driver.member_name || "-" }}</td>
-                                <td class="whitespace-nowrap px-3 py-2">{{ driver.handover_date || "-" }}</td>
-                                <td class="whitespace-nowrap px-3 py-2">{{ driver.handover_time || "-" }}</td>
-                                <td class="whitespace-nowrap px-3 py-2 text-right">{{ formatCell(driver.cod_value, "ttl_order", driver) }}</td>
-                                <td class="whitespace-nowrap px-3 py-2">{{ driver.driver_id || "-" }}</td>
-                                <td class="whitespace-nowrap px-3 py-2 font-semibold">{{ driver.driver_name || "-" }}</td>
-                                <td class="whitespace-nowrap px-3 py-2">{{ driver.driver_phone || "-" }}</td>
-                                <td class="whitespace-nowrap px-3 py-2">{{ driver.vehicle_number || "-" }}</td>
-                            </tr>
-                        </tbody>
-                    </table>
+                <div v-else class="space-y-3">
+                    <div class="flex flex-col gap-2 sm:flex-row">
+                        <input
+                            v-model="driverSearch"
+                            type="search"
+                            aria-label="Cari pada tabel detail driver"
+                            placeholder="Cari PB, driver, nomor AWB..."
+                            class="min-h-10 w-full rounded-lg border border-cyan-300 text-sm shadow-[0_0_10px_rgba(34,211,238,0.15)] focus:border-cyan-500 focus:ring-cyan-500 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+                        />
+                        <button
+                            type="button"
+                            class="min-h-10 shrink-0 rounded-lg border border-cyan-300 px-3 py-2 text-sm font-semibold text-cyan-800 hover:bg-cyan-50 dark:border-cyan-800 dark:text-cyan-200 dark:hover:bg-cyan-950"
+                            @click="copyDriverRows"
+                        >
+                            Salin item
+                        </button>
+                    </div>
+                    <p
+                        v-if="driverCopyMessage"
+                        class="text-sm text-gray-600 dark:text-gray-300"
+                        role="status"
+                        aria-live="polite"
+                    >
+                        {{ driverCopyMessage }}
+                    </p>
+                    <div class="max-h-[calc(100vh-12rem)] overflow-auto rounded-lg border border-gray-200 dark:border-gray-700">
+                        <table class="w-full min-w-max text-sm">
+                            <thead class="bg-amber-100 text-gray-800 dark:bg-cyan-900/80 dark:text-gray-100">
+                                <tr>
+                                    <th
+                                        v-for="[key, label] in driverColumns"
+                                        :key="key"
+                                        class="cursor-pointer select-none whitespace-nowrap px-3 py-2 text-left font-semibold"
+                                        :aria-sort="modalSortAria(driverSort, key)"
+                                        tabindex="0"
+                                        @click="toggleDriverSort(key)"
+                                        @keydown.enter.prevent="toggleDriverSort(key)"
+                                        @keydown.space.prevent="toggleDriverSort(key)"
+                                    >
+                                        {{ label }}
+                                        <span class="ml-1 text-cyan-700 dark:text-cyan-300" aria-hidden="true">{{ modalSortIcon(driverSort, key) }}</span>
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr
+                                    v-for="(driver, index) in filteredDriverRows"
+                                    :key="`${driver.order_number}-${driver.no_awb}-${index}`"
+                                    class="border-t border-gray-200 text-gray-700 dark:border-gray-700 dark:text-gray-200"
+                                >
+                                    <td class="whitespace-nowrap px-3 py-2">{{ driver.no_awb || "-" }}</td>
+                                    <td class="whitespace-nowrap px-3 py-2">{{ driver.order_number || "-" }}</td>
+                                    <td class="whitespace-nowrap px-3 py-2">{{ driver.process_type || "-" }}</td>
+                                    <td class="whitespace-nowrap px-3 py-2">{{ driver.member_name || "-" }}</td>
+                                    <td class="whitespace-nowrap px-3 py-2">{{ driver.handover_date || "-" }}</td>
+                                    <td class="whitespace-nowrap px-3 py-2">{{ driver.handover_time || "-" }}</td>
+                                    <td class="whitespace-nowrap px-3 py-2 text-right">{{ formatCell(driver.cod_value, "ttl_order", driver) }}</td>
+                                    <td class="whitespace-nowrap px-3 py-2">{{ driver.driver_id || "-" }}</td>
+                                    <td class="whitespace-nowrap px-3 py-2 font-semibold">{{ driver.driver_name || "-" }}</td>
+                                    <td class="whitespace-nowrap px-3 py-2">{{ driver.driver_phone || "-" }}</td>
+                                    <td class="whitespace-nowrap px-3 py-2">{{ driver.vehicle_number || "-" }}</td>
+                                </tr>
+                                <tr v-if="filteredDriverRows.length === 0">
+                                    <td :colspan="driverColumns.length" class="px-4 py-8 text-center text-gray-500">
+                                        Tidak ada data driver yang cocok.
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </section>
         </Modal>
@@ -2352,11 +2497,11 @@ const dateTimeParts = (value) => {
                                 class="rounded-lg border border-gray-300 px-3 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-800"
                                 @click="copyItemDetails"
                             >
-                                Salin item
+                                Salin seluruh tabel
                             </button>
                         </div>
                         <div class="max-h-[55vh] overflow-auto rounded-lg border border-gray-200 dark:border-gray-700">
-                            <table class="w-full table-fixed text-[11px] leading-tight">
+                            <table class="w-full min-w-[72rem] table-fixed text-[11px] leading-tight">
                                 <colgroup>
                                     <col
                                         v-for="[key] in itemDetailColumns"
@@ -2386,7 +2531,7 @@ const dateTimeParts = (value) => {
                                             :key="key"
                                             class="px-1 py-1 align-top"
                                             :class="[
-                                                ['prd_deskripsipanjang', 'pobi_nocontainer', 'jam_pick', 'jam_scan'].includes(key)
+                                                ['prd_deskripsipanjang', 'jam_pick', 'jam_scan'].includes(key)
                                                     ? 'whitespace-normal break-words'
                                                     : 'whitespace-nowrap',
                                                 row.ket_item === 'BATAL' && key === 'trjd_prdcd'
@@ -2461,7 +2606,7 @@ const dateTimeParts = (value) => {
                             </button>
                         </div>
                         <div class="max-h-[55vh] overflow-auto rounded-lg border border-gray-200 dark:border-gray-700">
-                            <table class="w-full table-fixed text-[11px] leading-tight">
+                            <table class="w-full min-w-[42rem] table-auto text-[11px] leading-tight">
                                 <colgroup>
                                     <col
                                         v-for="[key] in cashbackColumns"
@@ -2474,7 +2619,7 @@ const dateTimeParts = (value) => {
                                         <th
                                             v-for="[key, label] in cashbackColumns"
                                             :key="key"
-                                            class="whitespace-normal break-words px-1 py-2 text-left font-semibold"
+                                            class="whitespace-nowrap px-1 py-2 text-left font-semibold"
                                         >
                                             {{ label }}
                                         </th>
@@ -2489,10 +2634,20 @@ const dateTimeParts = (value) => {
                                         <td
                                             v-for="[key] in cashbackColumns"
                                             :key="key"
-                                            class="px-1 py-1 align-top"
-                                            :class="key === 'plu' ? 'whitespace-normal break-all' : 'whitespace-nowrap'"
+                                            class="whitespace-nowrap px-1 py-1 align-top"
                                         >
-                                            {{ cashbackValue(key, row) }}
+                                            <a
+                                                v-if="key === 'kode_promo' && row.kode_promo"
+                                                :href="route('info.promo', { kode: row.kode_promo })"
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                class="font-semibold text-yellow-400 no-underline hover:text-yellow-300 hover:no-underline"
+                                            >
+                                                {{ cashbackValue(key, row) }}
+                                            </a>
+                                            <template v-else>
+                                                {{ cashbackValue(key, row) }}
+                                            </template>
                                         </td>
                                     </tr>
                                     <tr v-if="filteredCashbackRows.length === 0">
@@ -2521,7 +2676,7 @@ const dateTimeParts = (value) => {
 
         <Modal
             :show="loyaltyModalOpen"
-            max-width="2xl"
+            max-width="content"
             @close="closeLoyaltyModal"
         >
             <section class="space-y-4 p-5 dark:bg-gray-900">
@@ -2644,42 +2799,81 @@ const dateTimeParts = (value) => {
                         </div>
                     </form>
                 </div>
-                <div v-else class="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">
-                    <table class="w-full text-sm">
-                        <thead class="bg-amber-100 text-gray-800 dark:bg-cyan-900/80 dark:text-gray-100">
-                            <tr>
-                                <th class="px-3 py-2 text-left font-semibold">Program</th>
-                                <th class="px-3 py-2 text-left font-semibold">Hadiah</th>
-                                <th class="px-3 py-2 text-left font-semibold">Periode</th>
-                                <th class="px-3 py-2 text-left font-semibold">Tgl Kirim</th>
-                                <th class="px-3 py-2 text-left font-semibold">TTD</th>
-                                <th class="px-3 py-2 text-left font-semibold">Aksi</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr
-                                v-for="(record, index) in loyaltyRecords"
-                                :key="`${record.program}-${index}`"
-                                class="border-t border-gray-200 text-gray-700 dark:border-gray-700 dark:text-gray-200"
-                            >
-                                <td class="px-3 py-2">{{ record.program }}</td>
-                                <td class="px-3 py-2">{{ record.gift || "-" }}</td>
-                                <td class="px-3 py-2">{{ record.period || "-" }}</td>
-                                <td class="px-3 py-2">{{ formatShortDate(record.sent_at) }}</td>
-                                <td class="px-3 py-2">{{ record.signature || "Belum" }}</td>
-                                <td class="px-3 py-2">
-                                    <button
-                                        v-if="selectedLoyaltyRow"
-                                        type="button"
-                                        class="font-semibold text-indigo-700 underline hover:text-indigo-900 dark:text-cyan-300"
-                                        @click="startLoyaltyUpdate(record)"
+                <div v-else class="space-y-3">
+                    <div class="flex flex-col gap-2 sm:flex-row">
+                        <input
+                            v-model="loyaltySearch"
+                            type="search"
+                            aria-label="Cari pada tabel loyalty"
+                            placeholder="Cari program, hadiah, periode..."
+                            class="min-h-10 w-full rounded-lg border border-cyan-300 text-sm shadow-[0_0_10px_rgba(34,211,238,0.15)] focus:border-cyan-500 focus:ring-cyan-500 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+                        />
+                        <button
+                            type="button"
+                            class="min-h-10 shrink-0 rounded-lg border border-cyan-300 px-3 py-2 text-sm font-semibold text-cyan-800 hover:bg-cyan-50 dark:border-cyan-800 dark:text-cyan-200 dark:hover:bg-cyan-950"
+                            @click="copyLoyaltyRows"
+                        >
+                            Salin seluruh tabel
+                        </button>
+                    </div>
+                    <p
+                        v-if="loyaltyCopyMessage"
+                        class="text-sm text-gray-600 dark:text-gray-300"
+                        role="status"
+                        aria-live="polite"
+                    >
+                        {{ loyaltyCopyMessage }}
+                    </p>
+                    <div class="w-max max-w-[calc(90vw-2.5rem)] overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">
+                        <table class="w-full min-w-[42rem] text-sm">
+                            <thead class="bg-amber-100 text-gray-800 dark:bg-cyan-900/80 dark:text-gray-100">
+                                <tr>
+                                    <th
+                                        v-for="[key, label] in loyaltyColumns"
+                                        :key="key"
+                                        class="cursor-pointer select-none whitespace-nowrap px-3 py-2 text-left font-semibold"
+                                        :aria-sort="modalSortAria(loyaltySort, key)"
+                                        tabindex="0"
+                                        @click="toggleLoyaltySort(key)"
+                                        @keydown.enter.prevent="toggleLoyaltySort(key)"
+                                        @keydown.space.prevent="toggleLoyaltySort(key)"
                                     >
-                                        Update
-                                    </button>
-                                </td>
-                            </tr>
-                        </tbody>
-                    </table>
+                                        {{ label }}
+                                        <span class="ml-1 text-cyan-700 dark:text-cyan-300" aria-hidden="true">{{ modalSortIcon(loyaltySort, key) }}</span>
+                                    </th>
+                                    <th class="whitespace-nowrap px-3 py-2 text-left font-semibold">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr
+                                    v-for="(record, index) in filteredLoyaltyRows"
+                                    :key="`${record.program}-${index}`"
+                                    class="border-t border-gray-200 text-gray-700 dark:border-gray-700 dark:text-gray-200"
+                                >
+                                    <td class="whitespace-nowrap px-3 py-2">{{ record.program }}</td>
+                                    <td class="whitespace-nowrap px-3 py-2">{{ record.gift || "-" }}</td>
+                                    <td class="whitespace-nowrap px-3 py-2">{{ record.period || "-" }}</td>
+                                    <td class="whitespace-nowrap px-3 py-2">{{ formatShortDate(record.sent_at) }}</td>
+                                    <td class="whitespace-nowrap px-3 py-2">{{ record.signature || "Belum" }}</td>
+                                    <td class="whitespace-nowrap px-3 py-2">
+                                        <button
+                                            v-if="selectedLoyaltyRow"
+                                            type="button"
+                                            class="font-semibold text-indigo-700 underline hover:text-indigo-900 dark:text-cyan-300"
+                                            @click="startLoyaltyUpdate(record)"
+                                        >
+                                            Update
+                                        </button>
+                                    </td>
+                                </tr>
+                                <tr v-if="filteredLoyaltyRows.length === 0">
+                                    <td colspan="6" class="px-4 py-8 text-center text-gray-500">
+                                        Tidak ada loyalty yang cocok.
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </section>
         </Modal>

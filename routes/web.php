@@ -1,7 +1,10 @@
 <?php
 
+use App\Http\Controllers\ActualSalesController;
 use App\Http\Controllers\LogisticsReceivingController;
 use App\Http\Controllers\ManualBookController;
+use App\Http\Controllers\MemberDetailController;
+use App\Http\Controllers\MonitoringPbController;
 use App\Http\Controllers\PbActionController;
 use App\Http\Controllers\PbAllController;
 use App\Http\Controllers\PbItemController;
@@ -24,6 +27,17 @@ Route::get('/dashboard', function () {
 })->middleware('auth')->name('dashboard');
 
 Route::middleware('auth')->group(function () {
+    Route::get('/info/detail-member', [MemberDetailController::class, 'index'])
+        ->name('info.member');
+    Route::get('/info/detail-member/suggestions', [MemberDetailController::class, 'suggestions'])
+        ->name('info.member.suggestions');
+    Route::get('/info/detail-member/popup/{panel}', [MemberDetailController::class, 'popup'])
+        ->whereIn('panel', ['receipts', 'points', 'sales'])
+        ->name('info.member.popup');
+    Route::get('/info/detail-member/receipt-export', [MemberDetailController::class, 'exportReceipt'])
+        ->name('info.member.receipt-export');
+    Route::get('/info/detail-member/export', [MemberDetailController::class, 'export'])
+        ->name('info.member.export');
     Route::get('/info/detail-promo', [PromotionCheckController::class, 'index'])
         ->name('info.promo');
     Route::get('/info/detail-promo/export', [PromotionCheckController::class, 'export'])
@@ -44,6 +58,10 @@ Route::middleware('auth')->group(function () {
     Route::get('/sl/picking', [SlReportController::class, 'picking'])->name('sl.picking');
     Route::get('/pb/all', [PbAllController::class, 'index'])->name('pb.all');
     Route::get('/pb/all/export', [PbAllController::class, 'export'])->name('pb.all.export');
+    Route::get('/monitoring/pb', [MonitoringPbController::class, 'index'])
+        ->name('monitoring.pb');
+    Route::post('/monitoring/pb/export', [MonitoringPbController::class, 'export'])
+        ->name('monitoring.pb.export');
     Route::get('/pb/reports/{report}', [PurchaseOrderReportController::class, 'index'])
         ->name('pb.reports.show');
     Route::get('/pb/reports/{report}/export', [PurchaseOrderReportController::class, 'export'])
@@ -74,6 +92,33 @@ Route::middleware('auth')->group(function () {
     Route::get('/manual-book/faq/ba-online', [ManualBookController::class, 'baOnline'])
         ->middleware('can:access-manual-book')
         ->name('manual-book.faq.ba-online');
+    Route::get('/manual-book/faq/daftar', [ManualBookController::class, 'faqIndex'])
+        ->middleware('can:access-manual-book')
+        ->name('manual-book.faq.index');
+    Route::get('/manual-book/faq/daftar/{slug}/buka', [ManualBookController::class, 'viewManual'])
+        ->middleware('can:access-manual-book')
+        ->name('manual-book.faq.view');
+    Route::get('/manual-book/faq/daftar/{slug}/download', [ManualBookController::class, 'downloadManual'])
+        ->middleware('can:access-manual-book')
+        ->name('manual-book.faq.download');
+    Route::get('/manual-book/faq/daftar/{slug}/{file}/buka', [ManualBookController::class, 'viewManualFile'])
+        ->middleware('can:access-manual-book')
+        ->name('manual-book.faq.file.view');
+    Route::get('/manual-book/faq/daftar/{slug}/{file}/download', [ManualBookController::class, 'downloadManualFile'])
+        ->middleware('can:access-manual-book')
+        ->name('manual-book.faq.file.download');
+    Route::get('/manual-book/link-ho', [ManualBookController::class, 'linksHo'])
+        ->middleware('can:access-manual-book')
+        ->name('manual-book.links.ho');
+    Route::get('/manual-book/edp/query', [ManualBookController::class, 'edpQuery'])
+        ->middleware('can:access-manual-book')
+        ->name('manual-book.edp.query');
+    Route::get('/manual-book/cek/actual-sales', [ActualSalesController::class, 'index'])
+        ->middleware('can:access-manual-book')
+        ->name('manual-book.actual-sales');
+    Route::post('/manual-book/cek/actual-sales/export', [ActualSalesController::class, 'export'])
+        ->middleware('can:access-manual-book')
+        ->name('manual-book.actual-sales.export');
     Route::post('/pb/actions/request', [PbActionController::class, 'saveRequest'])
         ->middleware(EnsurePbWriteIp::class)
         ->name('pb.actions.request.save');

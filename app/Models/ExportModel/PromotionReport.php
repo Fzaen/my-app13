@@ -262,6 +262,7 @@ class PromotionReport extends Model
     private static function myPointSummary(array $filters, ?string $connectionName): Builder
     {
         $connection = DB::connection($connectionName);
+        $memberIgrCode = PromotionCheck::memberIgrCode($connection->getName());
         $igrRedemptions = $connection->table('tmp.igrbms_penukaranmypoin as redemption')
             ->whereBetween(DB::raw('redemption.pot_create_dt::date'), [$filters['tglstart'], $filters['tglend']])
             ->select('redemption.pot_kodemember')
@@ -292,7 +293,7 @@ class PromotionReport extends Model
             ->leftJoinSub($igrEarnings, 'igr_earnings', 'customer.cus_kodemember', '=', 'igr_earnings.por_kodemember')
             ->leftJoinSub($spiRedemptions, 'spi_redemptions', 'customer.cus_kodemember', '=', 'spi_redemptions.pot_kodemember')
             ->leftJoinSub($spiEarnings, 'spi_earnings', 'customer.cus_kodemember', '=', 'spi_earnings.por_kodemember')
-            ->where('customer.cus_kodeigr', '1M')
+            ->where('customer.cus_kodeigr', $memberIgrCode)
             ->whereNotNull('customer.cus_tglregistrasi')
             ->selectRaw('customer.cus_kodemember AS trjd_cus_kodemember')
             ->selectRaw('customer.cus_namamember AS nama')

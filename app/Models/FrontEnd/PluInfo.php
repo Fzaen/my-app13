@@ -2,6 +2,7 @@
 
 namespace App\Models\FrontEnd;
 
+use App\Models\ExportModel\PromotionCheck;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
@@ -450,9 +451,9 @@ class PluInfo extends Model
                             $join->on('detail.obi_tgltrans', '=', 'header.obi_tgltrans')
                                 ->on('detail.obi_notrans', '=', 'header.obi_notrans');
                         })
-                        ->leftJoin('tbmaster_customer as customer', function ($join): void {
+                        ->leftJoin('tbmaster_customer as customer', function ($join) use ($connection): void {
                             $join->on('header.obi_kdmember', '=', 'customer.cus_kodemember')
-                                ->where('customer.cus_kodeigr', '=', '1M');
+                                ->where('customer.cus_kodeigr', PromotionCheck::memberIgrCode($connection->getName()));
                         })
                         ->select([
                             'header.obi_nopb as pb_number',

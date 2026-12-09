@@ -2,7 +2,9 @@
 
 namespace App\Models\ExportModel\SalesReport;
 
+use App\Models\ExportModel\PromotionCheck;
 use App\Models\ExportModel\SalesReport as SalesReportModel;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Query\JoinClause;
@@ -11,6 +13,24 @@ use Illuminate\Support\Facades\DB;
 /** @mixin SalesReportModel */
 trait SalesReportQueries
 {
+    /**
+     * @var array<int, string>
+     */
+    private const TARGET_SALES_MEMBER_MONTH_LABELS = [
+        1 => 'JAN',
+        2 => 'FEB',
+        3 => 'MAR',
+        4 => 'APR',
+        5 => 'MEI',
+        6 => 'JUN',
+        7 => 'JUL',
+        8 => 'AGU',
+        9 => 'SEP',
+        10 => 'OCT',
+        11 => 'NOV',
+        12 => 'DES',
+    ];
+
     /**
      * @param  array<string, string>  $filters
      */
@@ -24,6 +44,7 @@ trait SalesReportQueries
             'sales-peritem-perbulan' => self::salesPerItemByMonth($filters, $connectionName),
             'sales-permember' => self::salesPerMember($filters, false, $connectionName),
             'sales-permember-perbulan' => self::salesPerMember($filters, true, $connectionName),
+            'target-sales-member' => self::targetSalesMember($filters, $connectionName),
             'sales-awb' => self::salesAwb($filters, $connectionName),
             'sales-perstruk' => self::salesPerReceipt($filters, $connectionName),
             'seles-armada-month-bytglpb-member' => self::salesArmada($filters, true, $connectionName),
@@ -32,6 +53,103 @@ trait SalesReportQueries
             'sales-perdepartement' => self::salesPerDepartment($filters, $connectionName),
             default => throw new \InvalidArgumentException("Unsupported sales report [{$report}]."),
         };
+    }
+
+    /**
+     * @param  array<string, string>  $filters
+     * @return list<array{start: string, end: string, label: string}>
+     */
+    public static function targetSalesMemberPeriods(array $filters): array
+    {
+        $startMonth = CarbonImmutable::parse($filters['tglstart'])->startOfMonth();
+        $endMonth = CarbonImmutable::parse($filters['tglend'])->startOfMonth();
+        $periods = [];
+
+        for ($month = $startMonth; $month->lessThanOrEqualTo($endMonth); $month = $month->addMonthNoOverflow()) {
+            $periods[] = [
+                'start' => $month->toDateString(),
+                'end' => $month->endOfMonth()->toDateString(),
+                'label' => self::TARGET_SALES_MEMBER_MONTH_LABELS[$month->month].'-'.$month->format('y'),
+            ];
+        }
+
+        return $periods;
+    }
+
+    /**
+     * @param  array<string, string>  $filters
+     */
+    private static function targetSalesMember(array $filters, ?string $connectionName): Builder
+    {
+        $connection = DB::connection($connectionName);
+        $report = $connection->table('tmp.target_member as tm')
+            ->leftJoin('tbmaster_customer as tc', function (JoinClause $join) use ($connection): void {
+                $join->on('tm.tgt_kdmember', '=', 'tc.cus_kodemember')
+                    ->where('tc.cus_kodeigr', PromotionCheck::memberIgrCode($connection->getName()));
+            })
+            ->leftJoin('tbmaster_user as tu', 'tc.cus_pic_member', '=', 'tu.userid')
+            ->leftJoin('tbtr_jualdetail as jd', function (JoinClause $join) use ($filters, $connection): void {
+                $join->on('jd.trjd_cus_kodemember', '=', 'tm.tgt_kdmember')
+                    ->whereRaw(
+                        'jd.trjd_transactiondate::DATE BETWEEN ? AND ?',
+                        [$filters['tglstart'], $filters['tglend']],
+                    )
+                    ->whereNotIn(
+                        DB::raw("SUBSTR(jd.trjd_prdcd, 1, 6) || '0'"),
+                        $connection->table('tbmaster_plunonpromo')->select('non_prdcd'),
+                    );
+            })
+            ->where('tm.tgt_tglawal', '>=', $filters['tglstart'])
+            ->where('tm.tgt_tglakhir', '<=', $filters['tglend'])
+            ->selectRaw('tm.tgt_kdmember AS kdmember')
+            ->selectRaw('tc.cus_namamember AS nama')
+            ->selectRaw('tc.cus_pic_member AS idpic')
+            ->selectRaw('tu.username AS namapic')
+            ->selectRaw('tm.tgt_tipe AS tipe')
+            ->selectRaw('tm.tgt_target AS target')
+            ->selectRaw('tm.tgt_tglawal AS tglawal')
+            ->selectRaw('tm.tgt_tglakhir AS tglakhir');
+        $grossExpression = "ROUND(CASE WHEN jd.trjd_transactiontype = 'S' THEN jd.trjd_nominalamt ELSE jd.trjd_nominalamt * -1 END, 0)";
+
+        foreach (self::targetSalesMemberPeriods($filters) as $period) {
+            $dateBindings = [$period['start'], $period['end']];
+            $label = $period['label'];
+            $salesExpression = "COALESCE(SUM(CASE WHEN jd.trjd_transactiondate::DATE BETWEEN ? AND ? THEN {$grossExpression} ELSE 0 END), 0)";
+
+            $report
+                ->selectRaw(
+                    "COALESCE(COUNT(DISTINCT CASE WHEN jd.trjd_transactiondate::DATE BETWEEN ? AND ? THEN jd.trjd_transactiondate::DATE END), 0) AS \"kunjungan_{$label}\"",
+                    $dateBindings,
+                )
+                ->selectRaw(
+                    "COALESCE(COUNT(DISTINCT CASE WHEN jd.trjd_transactiondate::DATE BETWEEN ? AND ? THEN TO_CHAR(jd.trjd_transactiondate, 'yyyymmdd') || jd.trjd_cashierstation || jd.trjd_create_by || jd.trjd_transactionno || jd.trjd_transactiontype END), 0) AS \"struk_{$label}\"",
+                    $dateBindings,
+                )
+                ->selectRaw(
+                    "COALESCE(COUNT(DISTINCT CASE WHEN jd.trjd_transactiondate::DATE BETWEEN ? AND ? THEN SUBSTR(jd.trjd_prdcd, 1, 6) || '0' END), 0) AS \"prodmix_{$label}\"",
+                    $dateBindings,
+                )
+                ->selectRaw($salesExpression." AS \"SALES_{$label}\"", $dateBindings)
+                ->selectRaw(
+                    "CASE WHEN {$salesExpression} >= tm.tgt_target THEN 'TERCAPAI' ELSE 'BELUM' END AS \"status_{$label}\"",
+                    $dateBindings,
+                );
+        }
+
+        return $report
+            ->groupBy(
+                'tm.tgt_kdmember',
+                'tc.cus_namamember',
+                'tc.cus_pic_member',
+                'tu.username',
+                'tm.tgt_tipe',
+                'tm.tgt_target',
+                'tm.tgt_tglawal',
+                'tm.tgt_tglakhir',
+            )
+            ->orderBy('tm.tgt_tglawal')
+            ->orderByDesc('tm.tgt_target')
+            ->orderBy('tm.tgt_kdmember');
     }
 
     /**
@@ -434,7 +552,10 @@ trait SalesReportQueries
         $headerTransactionKey = "TO_CHAR(order_header.obi_tglstruk, 'YYYYMMDD') || order_header.obi_kdstation || order_header.obi_cashierid || order_header.obi_nostruk || order_header.obi_tipe";
 
         return $connection->table('tbtr_obi_h as order_header')
-            ->leftJoin('tbmaster_customer as customer', 'order_header.obi_kdmember', '=', 'customer.cus_kodemember')
+            ->leftJoin('tbmaster_customer as customer', function (JoinClause $join) use ($connection): void {
+                $join->on('order_header.obi_kdmember', '=', 'customer.cus_kodemember')
+                    ->where('customer.cus_kodeigr', PromotionCheck::memberIgrCode($connection->getName()));
+            })
             ->leftJoinSub($awb, 'awb', function (JoinClause $join): void {
                 $join->on('awb.awi_nopb', '=', 'order_header.obi_nopb')
                     ->on('awb.awi_noorder', '=', 'order_header.obi_trxid');
@@ -496,7 +617,10 @@ trait SalesReportQueries
         $report = $connection->query()
             ->fromSub($details, 'detail')
             ->leftJoin('tbmaster_prodmast as product', 'detail.trjd_prdcd', '=', 'product.prd_prdcd')
-            ->leftJoin('tbmaster_customer as customer', 'detail.trjd_cus_kodemember', '=', 'customer.cus_kodemember')
+            ->leftJoin('tbmaster_customer as customer', function (JoinClause $join) use ($connection): void {
+                $join->on('detail.trjd_cus_kodemember', '=', 'customer.cus_kodemember')
+                    ->where('customer.cus_kodeigr', PromotionCheck::memberIgrCode($connection->getName()));
+            })
             ->whereBetween(DB::raw('detail.trjd_transactiondate::date'), [$filters['tglstart'], $filters['tglend']]);
 
         self::applySalesFilters($report, $filters, $pluExpression, $connection);

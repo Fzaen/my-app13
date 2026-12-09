@@ -60,6 +60,7 @@ final class PbDateReport
         string $search = '',
     ): Builder {
         $connection = DB::connection($connectionName);
+        $memberIgrCode = PromotionCheck::memberIgrCode($connection->getName());
         $endExclusive = CarbonImmutable::parse($filters['tglend'])->addDay()->toDateString();
         $filteredOrders = $connection->table('tbtr_obi_h')
             ->selectRaw('OBI_NOpb')
@@ -285,7 +286,7 @@ final class PbDateReport
             ) AS tempat ON f.obi_kdmember = tempat.MM_AMBIL
             LEFT JOIN TBMASTER_CUSTOMER c
                 ON f.obi_kdmember = c.CUS_KODEMEMBER
-                AND c.CUS_KODEIGR = '1M'
+                AND c.CUS_KODEIGR = ?
             LEFT JOIN awb_data b ON f.pb = b.AWI_NOORDER
             LEFT JOIN (
                 SELECT AWI_NOORDER AS pbRECREATE, awi_pincode
@@ -351,6 +352,7 @@ final class PbDateReport
             $endExclusive,
             $filters['tglstart'],
             $endExclusive,
+            $memberIgrCode,
             $filters['tglstart'],
             $endExclusive,
         ];

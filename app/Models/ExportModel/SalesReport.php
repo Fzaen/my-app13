@@ -87,7 +87,10 @@ class SalesReport extends Model
         $report = $connection->query()
             ->fromSub($details, 'detail')
             ->leftJoin('tbmaster_prodmast as product', 'detail.trjd_prdcd', '=', 'product.prd_prdcd')
-            ->leftJoin('tbmaster_customer as customer', 'detail.trjd_cus_kodemember', '=', 'customer.cus_kodemember')
+            ->leftJoin('tbmaster_customer as customer', function (JoinClause $join) use ($connection): void {
+                $join->on('detail.trjd_cus_kodemember', '=', 'customer.cus_kodemember')
+                    ->where('customer.cus_kodeigr', PromotionCheck::memberIgrCode($connection->getName()));
+            })
             ->leftJoinSub($locations, 'location', function (JoinClause $join): void {
                 $join->whereRaw('SUBSTR(detail.trjd_prdcd, 1, 6) = SUBSTR(location.lks_prdcd, 1, 6)');
             })

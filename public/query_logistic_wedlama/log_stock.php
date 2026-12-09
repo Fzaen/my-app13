@@ -1,4 +1,5 @@
 <?php
+
 $sql =
   "SELECT DISTINCT 
     prd_kodedivisi AS div, 
@@ -290,7 +291,12 @@ LEFT JOIN (
         LEFT JOIN tbmaster_prodmast ON trjd_prdcd = prd_prdcd 
         WHERE (trjd_transactiondate)::date >= DATE('01-' || TO_CHAR(CURRENT_DATE - INTERVAL '3 MONTH', 'MON-YY')) 
             AND (trjd_transactiondate)::date < DATE('01-' || TO_CHAR(CURRENT_DATE, 'MON-YY')) 
-            AND trjd_cus_kodemember IN (SELECT cus_kodemember FROM tbmaster_customer WHERE cus_flagmemberkhusus = 'Y') 
+            AND trjd_cus_kodemember IN (
+                SELECT cus_kodemember
+                FROM tbmaster_customer
+                WHERE cus_flagmemberkhusus = 'Y'
+                    AND cus_kodeigr = '__EXPORT_IGR_CODE__'
+            )
         GROUP BY (SUBSTRING(trjd_prdcd, 1, 6) || 0)
     ) AS i 
     GROUP BY plu1
