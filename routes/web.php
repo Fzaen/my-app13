@@ -119,6 +119,12 @@ Route::middleware('auth')->group(function () {
     Route::post('/manual-book/cek/actual-sales/export', [ActualSalesController::class, 'export'])
         ->middleware('can:access-manual-book')
         ->name('manual-book.actual-sales.export');
+    Route::get('/manual-book/cek/actual-sales/cashback/details', [ActualSalesController::class, 'cashbackDetails'])
+        ->middleware('can:access-manual-book')
+        ->name('manual-book.actual-sales.cashback.details');
+    Route::post('/manual-book/cek/actual-sales/cashback/export', [ActualSalesController::class, 'exportCashback'])
+        ->middleware('can:access-manual-book')
+        ->name('manual-book.actual-sales.cashback.export');
     Route::post('/pb/actions/request', [PbActionController::class, 'saveRequest'])
         ->middleware(EnsurePbWriteIp::class)
         ->name('pb.actions.request.save');

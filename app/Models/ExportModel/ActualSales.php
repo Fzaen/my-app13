@@ -2,6 +2,7 @@
 
 namespace App\Models\ExportModel;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use stdClass;
@@ -37,7 +38,8 @@ class ActualSales
                     || trjd_transactiontype AS trxd,
                 SUM(trjd_nominalamt) AS nominalamt_detail
             FROM tbtr_jualdetail
-            WHERE trjd_transactiondate::DATE = ?
+            WHERE trjd_transactiondate >= ?
+              AND trjd_transactiondate < ?
             GROUP BY
                 TO_CHAR(trjd_transactiondate, 'YYYYMMDD')
                     || trjd_cashierstation
@@ -56,7 +58,8 @@ class ActualSales
                     || jh_transactiontype AS jh,
                 SUM(jh_transactionamt) AS nominalamt_header
             FROM tbtr_jualheader
-            WHERE jh_transactiondate::DATE = ?
+            WHERE jh_transactiondate >= ?
+              AND jh_transactiondate < ?
             GROUP BY
                 TO_CHAR(jh_transactiondate, 'YYYYMMDD')
                     || jh_cashierstation
@@ -78,6 +81,11 @@ class ActualSales
      */
     public function rows(string $date, ?string $connectionName = null): Collection
     {
-        return collect(DB::connection($connectionName)->select(self::QUERY, [$date, $date]));
+        $nextDate = CarbonImmutable::parse($date)->addDay()->toDateString();
+
+        return collect(DB::connection($connectionName)->select(
+            self::QUERY,
+            [$date, $nextDate, $date, $nextDate],
+        ));
     }
 }
