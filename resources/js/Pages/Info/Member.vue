@@ -478,10 +478,12 @@ const closePopup = () => {
     popupData.value = null;
 };
 
-const closeSuggestions = () => {
-    window.setTimeout(() => {
-        suggestionsVisible.value = false;
-    }, 150);
+const closeSuggestions = (event) => {
+    if (event.currentTarget.contains(event.relatedTarget)) {
+        return;
+    }
+
+    suggestionsVisible.value = false;
 };
 
 onUnmounted(() => {
@@ -527,7 +529,10 @@ onUnmounted(() => {
                         class="flex flex-col gap-3 sm:flex-row"
                         @submit.prevent="submitSearch"
                     >
-                        <div class="relative min-w-0 flex-1">
+                        <div
+                            class="relative min-w-0 flex-1"
+                            @focusout="closeSuggestions"
+                        >
                             <label
                                 for="member-search"
                                 class="mb-1 block text-sm font-semibold text-gray-700 dark:text-gray-300"
@@ -542,13 +547,12 @@ onUnmounted(() => {
                                 placeholder="Contoh: kode atau nama member"
                                 class="min-h-11 w-full rounded-xl border border-gray-300 bg-white px-4 py-2 text-sm text-gray-900 outline-none transition focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/30 dark:border-gray-600 dark:bg-gray-950 dark:text-white"
                                 @focus="suggestionsVisible = suggestions.length > 0"
-                                @blur="closeSuggestions"
                                 @keydown.escape="suggestionsVisible = false"
                             />
 
                             <div
                                 v-if="suggestionsVisible"
-                                class="absolute inset-x-0 top-full z-30 mt-1 max-h-72 overflow-auto rounded-xl border border-gray-200 bg-white shadow-xl dark:border-gray-700 dark:bg-gray-900"
+                                class="absolute inset-x-0 top-full z-30 mt-1 max-h-40 touch-pan-y overflow-y-auto rounded-xl border border-gray-200 bg-white shadow-xl sm:max-h-72 dark:border-gray-700 dark:bg-gray-900"
                             >
                                 <p
                                     v-if="suggestionsLoading"
@@ -574,22 +578,22 @@ onUnmounted(() => {
                                     :key="suggestion.member_code"
                                     type="button"
                                     class="flex w-full flex-col gap-0.5 border-b border-gray-100 px-4 py-3 text-left last:border-0 hover:bg-cyan-50 focus:bg-cyan-50 focus:outline-none dark:border-gray-800 dark:hover:bg-gray-800 dark:focus:bg-gray-800"
-                                    @mousedown.prevent="
+                                    @click="
                                         selectMember(suggestion.member_code)
                                     "
                                 >
                                     <span
-                                        class="font-bold text-cyan-800 dark:text-cyan-200"
+                                        class="min-w-0 whitespace-normal break-words font-bold text-cyan-800 dark:text-cyan-200"
                                     >
                                         {{ suggestion.member_code }}
                                     </span>
                                     <span
-                                        class="text-sm text-gray-700 dark:text-gray-300"
+                                        class="min-w-0 whitespace-normal break-words text-sm text-gray-700 dark:text-gray-300"
                                     >
                                         {{ suggestion.member_name || "—" }}
                                     </span>
                                     <span
-                                        class="text-xs text-gray-500 dark:text-gray-400"
+                                        class="min-w-0 whitespace-normal break-words text-xs text-gray-500 dark:text-gray-400"
                                     >
                                         {{ suggestion.phone || "—" }}
                                     </span>

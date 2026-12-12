@@ -118,6 +118,14 @@ function openReportDropdown() {
     isReportDropdownOpen.value = true;
 }
 
+function closeReportDropdown(event) {
+    if (event.currentTarget.contains(event.relatedTarget)) {
+        return;
+    }
+
+    isReportDropdownOpen.value = false;
+}
+
 function searchReports(event) {
     reportSearch.value = event.target.value;
     highlightedReportIndex.value = 0;
@@ -389,7 +397,7 @@ const departmentOptions = [
                                 Jenis laporan
                             </h2>
                         </div>
-                        <div class="relative">
+                        <div class="relative" @focusout="closeReportDropdown">
                             <input
                                 type="hidden"
                                 name="laporan"
@@ -422,7 +430,6 @@ const departmentOptions = [
                                     class="block h-9 w-full rounded-md border-gray-300 bg-white px-3 py-1.5 text-sm text-gray-900 shadow-sm placeholder:text-gray-400 focus:border-emerald-500 focus:ring-emerald-500 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 dark:placeholder:text-gray-500"
                                     @focus="openReportDropdown"
                                     @input="searchReports"
-                                    @blur="isReportDropdownOpen = false"
                                     @keydown="handleReportKeydown"
                                 />
                             </label>
@@ -431,7 +438,7 @@ const departmentOptions = [
                                 id="export-report-options"
                                 role="listbox"
                                 aria-label="Jenis laporan"
-                                class="absolute z-20 mt-1 max-h-60 w-full overflow-auto rounded-md border border-gray-300 bg-white p-1 shadow-lg dark:border-gray-700 dark:bg-gray-900"
+                                class="absolute z-20 mt-1 max-h-40 w-full touch-pan-y overflow-y-auto rounded-md border border-gray-300 bg-white p-1 shadow-lg sm:max-h-60 dark:border-gray-700 dark:bg-gray-900"
                             >
                                 <li
                                     v-for="(report, index) in filteredReportOptions"
@@ -441,18 +448,16 @@ const departmentOptions = [
                                     :aria-selected="
                                         report.value === selectedReport
                                     "
-                                    class="cursor-pointer rounded px-2 py-1.5 text-sm text-gray-800 hover:bg-emerald-50 dark:text-gray-100 dark:hover:bg-gray-800"
+                                    class="cursor-pointer whitespace-normal break-words rounded px-2 py-1.5 text-sm text-gray-800 hover:bg-emerald-50 dark:text-gray-100 dark:hover:bg-gray-800"
                                     :class="
                                         index === highlightedReportIndex
                                             ? 'bg-emerald-50 dark:bg-gray-800'
                                             : ''
                                     "
-                                    @mousedown.prevent="
-                                        selectReport(report.value)
-                                    "
                                     @mouseenter="
                                         highlightedReportIndex = index
                                     "
+                                    @click="selectReport(report.value)"
                                 >
                                     {{ report.label }}
                                 </li>

@@ -18,6 +18,20 @@ class LogisticsReceivingController extends Controller
         ]);
     }
 
+    public function refreshData(string $tab): JsonResponse
+    {
+        $rows = match ($tab) {
+            'suppliers' => LogisticsReceiving::suppliers(),
+            'purchase-orders' => LogisticsReceiving::purchaseOrders(),
+            'items' => LogisticsReceiving::items(),
+            default => abort(404),
+        };
+
+        return response()->json([
+            'rows' => $rows,
+        ]);
+    }
+
     public function supplierReturns(string $supplier): JsonResponse
     {
         return response()->json([

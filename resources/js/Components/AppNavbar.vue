@@ -69,6 +69,22 @@ const reportHref = (report, filters = {}, startDate = null) => {
 
 const navigationMenus = [
     {
+        label: "SO",
+        accent: "maroon",
+        items: [
+            {
+                label: "IC",
+                accent: "maroon",
+                children: [
+                    { label: "LIVE SOIC", route: "so.ic.live", accent: "maroon" },
+                    { label: "HASIL SOIC", route: "so.ic.results", accent: "maroon" },
+                    { label: "Laporan SOIC", route: "so.ic.report", accent: "maroon" },
+                    { label: "REKAP SOIC", route: "so.ic.recap", accent: "maroon" },
+                ],
+            },
+        ],
+    },
+    {
         label: "Klik",
         items: [
             {
@@ -425,6 +441,7 @@ const toggleMobileSubmenu = (itemKey, parentKey) => {
                                 >
                                     <div
                                         class="rounded-2xl border border-gray-100 bg-white p-2 shadow-xl shadow-gray-900/10 ring-1 ring-gray-900/5"
+                                        :class="menu.accent === 'maroon' ? 'soic-nav-panel' : ''"
                                     >
                                         <AppNavbarMenuItem
                                             v-for="(
@@ -740,6 +757,7 @@ const toggleMobileSubmenu = (itemKey, parentKey) => {
                             v-for="(menu, menuIndex) in navigationMenus"
                             :key="menuIndex"
                             class="rounded-2xl bg-gray-50/80 p-2"
+                            :class="menu.accent === 'maroon' ? 'soic-nav-panel' : ''"
                         >
                             <div class="flex items-center gap-1">
                                 <Link

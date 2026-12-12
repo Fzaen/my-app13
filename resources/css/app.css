@@ -227,6 +227,119 @@ html.dark .logistics-tab-list {
         inset 0 0 10px rgb(34 211 238 / 12%);
 }
 
+.soic-nav-panel {
+    border-color: #9f1239 !important;
+    box-shadow:
+        0 0 10px rgb(127 29 29 / 45%),
+        0 0 24px rgb(127 29 29 / 22%),
+        inset 0 0 8px rgb(127 29 29 / 8%);
+}
+
+.soic-neon-panel {
+    border: 1.5px solid #9f1239;
+    box-shadow:
+        0 0 12px rgb(127 29 29 / 18%),
+        inset 0 0 8px rgb(127 29 29 / 7%);
+}
+
+.soic-neon-control {
+    border: 1px solid rgb(159 18 57 / 65%);
+    box-shadow: 0 0 8px rgb(127 29 29 / 12%);
+}
+
+.soic-neon-tab-list {
+    border: 1px solid rgb(159 18 57 / 45%);
+    box-shadow:
+        0 0 10px rgb(127 29 29 / 14%),
+        inset 0 0 6px rgb(127 29 29 / 7%);
+}
+
+.soic-table th,
+.soic-table td {
+    border: 1px solid rgb(159 18 57 / 24%);
+}
+
+.soic-table thead {
+    color: inherit;
+}
+
+.soic-80mm-print {
+    page: soic-rack-label;
+}
+
+@page soic-rack-label {
+    size: 80mm auto;
+    margin: 3mm;
+}
+
+.actual-sales-key-trjd {
+    color: #15803d;
+    text-shadow:
+        0 0 4px rgb(74 222 128 / 75%),
+        0 0 10px rgb(34 197 94 / 55%);
+}
+
+.actual-sales-key-jh {
+    color: #0369a1;
+    text-shadow:
+        0 0 4px rgb(125 211 252 / 80%),
+        0 0 10px rgb(14 165 233 / 55%);
+}
+
+.actual-sales-neon-difference {
+    color: #dc2626;
+    font-weight: 700;
+    text-shadow:
+        0 0 4px rgb(251 113 133 / 80%),
+        0 0 10px rgb(244 63 94 / 60%);
+}
+
+html.dark .actual-sales-key-trjd {
+    color: #4ade80;
+}
+
+html.dark .actual-sales-key-jh {
+    color: #7dd3fc;
+}
+
+html.dark .actual-sales-neon-difference {
+    color: #f87171;
+}
+
+@media print {
+    body.soic-rack-print * {
+        visibility: hidden !important;
+    }
+
+    body.soic-rack-print .soic-80mm-print,
+    body.soic-rack-print .soic-80mm-print * {
+        visibility: visible !important;
+    }
+
+    body.soic-rack-print .soic-80mm-print {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 74mm;
+        padding: 0;
+        border: 0;
+        color: #000;
+        background: #fff;
+        box-shadow: none;
+    }
+
+    body.soic-rack-print .soic-80mm-print .soic-table tr,
+    body.soic-rack-print .soic-80mm-print .soic-table th,
+    body.soic-rack-print .soic-80mm-print .soic-table td {
+        color: #000 !important;
+        background: #fff !important;
+    }
+
+    body.soic-rack-print .soic-screen-only {
+        display: none !important;
+    }
+}
+
 .promo-tab-list {
     border: 1px solid rgb(34 211 238 / 65%);
     box-shadow:

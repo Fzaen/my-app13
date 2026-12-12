@@ -14,6 +14,7 @@ use App\Http\Controllers\PromotionCheckController;
 use App\Http\Controllers\PurchaseOrderReportController;
 use App\Http\Controllers\SalesExportController;
 use App\Http\Controllers\SlReportController;
+use App\Http\Controllers\SoIcController;
 use App\Http\Middleware\EnsurePbWriteIp;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -49,6 +50,9 @@ Route::middleware('auth')->group(function () {
     });
     Route::get('/logistics/penerimaan', [LogisticsReceivingController::class, 'index'])
         ->name('logistics.receiving');
+    Route::get('/logistics/penerimaan/data/{tab}', [LogisticsReceivingController::class, 'refreshData'])
+        ->whereIn('tab', ['suppliers', 'purchase-orders', 'items'])
+        ->name('logistics.receiving.data');
     Route::get('/logistics/penerimaan/suppliers/{supplier}/returns', [LogisticsReceivingController::class, 'supplierReturns'])
         ->where('supplier', '[A-Za-z0-9_-]{1,10}')
         ->name('logistics.receiving.supplier-returns');
@@ -56,6 +60,17 @@ Route::middleware('auth')->group(function () {
     Route::get('/sl/picker/details', [SlReportController::class, 'pickerDetails'])
         ->name('sl.picker.details');
     Route::get('/sl/picking', [SlReportController::class, 'picking'])->name('sl.picking');
+    Route::prefix('/so/ic')->name('so.ic.')->group(function () {
+        Route::get('/live', [SoIcController::class, 'live'])->name('live');
+        Route::get('/live/progress/{stage}', [SoIcController::class, 'refreshProgress'])
+            ->whereIn('stage', ['01', '02', '03', '04', '05'])
+            ->name('live.progress');
+        Route::get('/live/location-racks', [SoIcController::class, 'locationRacks'])
+            ->name('live.location-racks');
+        Route::get('/hasil', [SoIcController::class, 'results'])->name('results');
+        Route::get('/laporan', [SoIcController::class, 'report'])->name('report');
+        Route::get('/rekap', [SoIcController::class, 'recap'])->name('recap');
+    });
     Route::get('/pb/all', [PbAllController::class, 'index'])->name('pb.all');
     Route::get('/pb/all/export', [PbAllController::class, 'export'])->name('pb.all.export');
     Route::get('/monitoring/pb', [MonitoringPbController::class, 'index'])
@@ -119,6 +134,12 @@ Route::middleware('auth')->group(function () {
     Route::post('/manual-book/cek/actual-sales/export', [ActualSalesController::class, 'export'])
         ->middleware('can:access-manual-book')
         ->name('manual-book.actual-sales.export');
+    Route::get('/manual-book/cek/actual-sales/details', [ActualSalesController::class, 'details'])
+        ->middleware('can:access-manual-book')
+        ->name('manual-book.actual-sales.details');
+    Route::get('/manual-book/cek/actual-sales/header-details', [ActualSalesController::class, 'headerDetails'])
+        ->middleware('can:access-manual-book')
+        ->name('manual-book.actual-sales.header-details');
     Route::get('/manual-book/cek/actual-sales/cashback/details', [ActualSalesController::class, 'cashbackDetails'])
         ->middleware('can:access-manual-book')
         ->name('manual-book.actual-sales.cashback.details');

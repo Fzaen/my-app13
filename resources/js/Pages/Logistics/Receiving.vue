@@ -21,11 +21,11 @@ const props = defineProps({
     },
 });
 
-const tabs = [
+const tabs = reactive([
     { id: "suppliers", label: "Antrian Supplier", rows: props.supplierRows },
     { id: "purchase-orders", label: "List PO", rows: props.purchaseOrderRows },
     { id: "items", label: "List Items", rows: props.itemRows },
-];
+]);
 
 const activeTab = ref(tabs[0].id);
 const searchInput = ref("");
@@ -39,6 +39,8 @@ const supplierReturnError = ref("");
 const copyMessage = ref("");
 const supplierReturnCopyMessage = ref("");
 const copyingTable = ref(false);
+const refreshingTab = ref("");
+const refreshError = ref("");
 const sortStates = reactive({
     suppliers: { column: "", direction: "asc" },
     "purchase-orders": { column: "", direction: "asc" },
@@ -56,6 +58,9 @@ const activeRows = computed(() => {
 
     return rowsForTable(active?.rows ?? [], searchInput.value, activeTab.value);
 });
+const itemRows = computed(
+    () => tabs.find((tab) => tab.id === "items")?.rows ?? [],
+);
 const visibleSupplierReturnRows = computed(() =>
     rowsForTable(
         supplierReturnRows.value,
@@ -151,7 +156,7 @@ const itemTotals = computed(() => {
         ppn: 0,
     };
 
-    for (const item of props.itemRows) {
+    for (const item of itemRows.value) {
         totals.qtyPo += Number(item.tpod_qtypo) || 0;
         totals.qtyInvoice += Number(item.qty_inputpo) || 0;
         totals.qtyBpb += Number(item.qtybpb) || 0;
@@ -163,8 +168,8 @@ const itemTotals = computed(() => {
         totals.ppn += Number(item.mstd_ppnrph) || 0;
     }
 
-    totals.percent = props.itemRows.length
-        ? totals.percent / props.itemRows.length
+    totals.percent = itemRows.value.length
+        ? totals.percent / itemRows.value.length
         : 0;
 
     return totals;
@@ -214,6 +219,56 @@ const activateTab = async (index) => {
 
     await nextTick();
     tabButtons.value[nextIndex]?.focus();
+};
+
+const refreshActiveTab = async () => {
+    if (refreshingTab.value) {
+        return;
+    }
+
+    const tabId = activeTab.value;
+    refreshingTab.value = tabId;
+    refreshError.value = "";
+
+    try {
+        const response = await fetch(
+            route("logistics.receiving.data", { tab: tabId }),
+            {
+                credentials: "same-origin",
+                headers: {
+                    Accept: "application/json",
+                    "X-Requested-With": "XMLHttpRequest",
+                },
+            },
+        );
+
+        if (!response.ok) {
+            throw new Error(`Data penerimaan gagal dimuat (${response.status}).`);
+        }
+
+        const result = await response.json();
+
+        if (!result || !Array.isArray(result.rows)) {
+            throw new Error("Format data penerimaan tidak valid.");
+        }
+
+        const tab = tabs.find((item) => item.id === tabId);
+
+        if (!tab) {
+            throw new Error("Tab penerimaan tidak ditemukan.");
+        }
+
+        tab.rows = result.rows;
+        copyMessage.value = "";
+    } catch (error) {
+        console.error("Failed to refresh receiving rows.", error);
+        refreshError.value =
+            error instanceof Error
+                ? error.message
+                : "Data penerimaan tidak dapat dimuat.";
+    } finally {
+        refreshingTab.value = "";
+    }
 };
 
 const openSupplierReturns = async (supplier) => {
@@ -283,10 +338,10 @@ const closeSupplierModal = () => {
     <Head title="Logistik - Penerimaan" />
 
     <AuthenticatedLayout>
-        <div class="px-4 py-8 sm:px-6 lg:px-8">
-            <div class="mx-auto max-w-[1800px] space-y-6">
+        <div class="px-4 pb-8 pt-4 sm:px-6 lg:px-8">
+            <div class="mx-auto max-w-[1800px] space-y-4">
                 <section
-                    class="space-y-5 rounded-2xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-900 sm:p-6"
+                    class="space-y-4 rounded-2xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-900 sm:p-6"
                 >
                     <div
                         class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between"
@@ -337,6 +392,31 @@ const closeSupplierModal = () => {
                             </button>
                         </div>
                         <div class="flex w-full flex-col gap-2 sm:flex-row sm:flex-nowrap lg:w-auto">
+                            <button
+                                type="button"
+                                class="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-xl border border-cyan-300 px-3 py-2 text-sm font-bold text-cyan-800 transition hover:bg-cyan-50 disabled:cursor-wait disabled:opacity-60 dark:border-cyan-800 dark:text-cyan-200 dark:hover:bg-cyan-950 sm:w-auto"
+                                :disabled="refreshingTab !== ''"
+                                :aria-label="`Muat ulang ${tabs.find((tab) => tab.id === activeTab)?.label ?? 'data'}`"
+                                @click="refreshActiveTab"
+                            >
+                                <svg
+                                    class="h-4 w-4"
+                                    :class="refreshingTab === activeTab ? 'animate-spin' : ''"
+                                    xmlns="http://www.w3.org/2000/svg"
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    stroke-width="2"
+                                    aria-hidden="true"
+                                >
+                                    <path
+                                        stroke-linecap="round"
+                                        stroke-linejoin="round"
+                                        d="M20 7v5h-5M4 17v-5h5m10.5-2A7 7 0 0 0 6 6.5L4 9m16 6-2 2.5A7 7 0 0 1 4.5 14"
+                                    />
+                                </svg>
+                                {{ refreshingTab === activeTab ? "Memuat..." : "Refresh" }}
+                            </button>
                             <label class="relative block w-full sm:w-64 sm:flex-none">
                                 <span class="sr-only">Cari di tabel aktif</span>
                                 <svg
@@ -371,6 +451,13 @@ const closeSupplierModal = () => {
                             </button>
                         </div>
                     </div>
+                    <p
+                        v-if="refreshError"
+                        class="text-sm text-red-700 dark:text-red-300"
+                        role="alert"
+                    >
+                        {{ refreshError }}
+                    </p>
                     <p
                         v-if="copyMessage"
                         class="text-sm text-cyan-800 dark:text-cyan-200"

@@ -29,14 +29,12 @@ class ActualSalesController extends Controller
         $date = $validated['date'] ?? now()->subDay()->toDateString();
         $tab = $validated['tab'] ?? 'actual-sales';
         $connectionName = DB::getDefaultConnection();
-        $rows = $tab === 'cashback'
-            ? $actualSalesCashback->summaryRows($date, $connectionName)
-            : $actualSales->rows($date, $connectionName);
 
         return Inertia::render('ManualBook/ActualSales', [
             'date' => $date,
             'tab' => $tab,
-            'rows' => $rows,
+            'actualSalesRows' => $actualSales->rows($date, $connectionName),
+            'cashbackRows' => $actualSalesCashback->summaryRows($date, $connectionName),
         ]);
     }
 
@@ -50,6 +48,30 @@ class ActualSalesController extends Controller
         return response()->json($actualSalesCashback->detailRows(
             $validated['date'],
             $validated['pbstruk'],
+            DB::getDefaultConnection(),
+        ));
+    }
+
+    public function details(Request $request, ActualSales $actualSales): JsonResponse
+    {
+        $validated = $request->validate([
+            'obstruk' => ['required', 'string', 'max:80'],
+        ]);
+
+        return response()->json($actualSales->detailRows(
+            $validated['obstruk'],
+            DB::getDefaultConnection(),
+        ));
+    }
+
+    public function headerDetails(Request $request, ActualSales $actualSales): JsonResponse
+    {
+        $validated = $request->validate([
+            'obstruk' => ['required', 'string', 'max:80'],
+        ]);
+
+        return response()->json($actualSales->headerDetailRows(
+            $validated['obstruk'],
             DB::getDefaultConnection(),
         ));
     }

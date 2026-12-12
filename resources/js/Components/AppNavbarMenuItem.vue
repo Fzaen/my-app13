@@ -19,6 +19,7 @@ const props = defineProps({
 const hasChildren = computed(
     () => Array.isArray(props.item.children) && props.item.children.length > 0,
 );
+const isMaroonAccent = computed(() => props.item.accent === "maroon");
 const itemHref = computed(() => {
     if (props.item.href) {
         return props.item.href;
@@ -32,7 +33,9 @@ const itemHref = computed(() => {
     <div
         class="relative rounded-xl"
         :class="
-            itemHref ? (item.danger ? 'bg-red-50' : 'bg-indigo-50/60') : ''
+            itemHref
+                ? (item.danger ? 'bg-red-50' : 'bg-indigo-50/60')
+                : ''
         "
         @mouseenter="
             mode === 'desktop' && hasChildren ? openSubmenu(itemKey) : null
@@ -77,11 +80,14 @@ const itemHref = computed(() => {
             >
                 <span v-if="!itemHref">{{ item.label }}</span>
                 <svg
-                    class="h-4 w-4 text-green-600 transition-transform duration-200"
+                    class="h-4 w-4 transition-transform duration-200"
                     :class="
-                        mode === 'mobile' && submenuOpen(itemKey)
-                            ? 'rotate-180'
-                            : ''
+                        [
+                            mode === 'mobile' && submenuOpen(itemKey)
+                                ? 'rotate-180'
+                                : '',
+                            'text-green-600',
+                        ]
                     "
                     xmlns="http://www.w3.org/2000/svg"
                     viewBox="0 0 20 20"
@@ -137,7 +143,10 @@ const itemHref = computed(() => {
             <div
                 :class="
                     mode === 'desktop'
-                        ? 'rounded-2xl border border-gray-100 bg-white p-2 shadow-xl shadow-gray-900/10 ring-1 ring-gray-900/5'
+                        ? [
+                              'rounded-2xl border border-gray-100 bg-white p-2 shadow-xl shadow-gray-900/10 ring-1 ring-gray-900/5',
+                              isMaroonAccent ? 'soic-nav-panel' : '',
+                          ]
                         : 'space-y-1'
                 "
             >

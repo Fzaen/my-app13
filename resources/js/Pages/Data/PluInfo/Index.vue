@@ -71,6 +71,15 @@ const productImageUrl = computed(() => {
         ? `https://img.stokpoin.com/images/products/${encodeURIComponent(code)}.png`
         : null;
 });
+
+const closeDescriptionSuggestions = (event) => {
+    if (event.currentTarget.contains(event.relatedTarget)) {
+        return;
+    }
+
+    suggestionsVisible.value = false;
+};
+
 const hasPrice = (value) =>
     value !== null &&
     value !== undefined &&
@@ -1292,7 +1301,10 @@ onUnmounted(() => {
                         />
                     </div>
 
-                    <div class="relative min-w-0">
+                    <div
+                        class="relative min-w-0"
+                        @focusout="closeDescriptionSuggestions"
+                    >
                         <label
                             for="description-search"
                             class="mb-1 block text-xs font-semibold text-gray-600 dark:text-gray-300"
@@ -1313,13 +1325,12 @@ onUnmounted(() => {
                             class="w-full rounded-md border-gray-300 text-gray-900 shadow-sm focus:border-cyan-600 focus:ring-cyan-600 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100"
                             @input="onDescriptionInput"
                             @focus="onDescriptionFocus"
-                            @blur="suggestionsVisible = false"
                             @keydown="onDescriptionKeydown"
                         />
                         <ul
                             v-if="suggestionsVisible"
                             id="plu-description-suggestions"
-                            class="absolute inset-x-0 top-full z-30 mt-1 max-h-72 overflow-auto rounded-md border border-gray-300 bg-white shadow-xl dark:border-gray-600 dark:bg-gray-900"
+                            class="absolute inset-x-0 top-full z-30 mt-1 max-h-40 touch-pan-y overflow-y-auto rounded-md border border-gray-300 bg-white shadow-xl sm:max-h-72 dark:border-gray-600 dark:bg-gray-900"
                             role="listbox"
                         >
                             <li
@@ -1363,11 +1374,10 @@ onUnmounted(() => {
                                         @mouseenter="
                                             activeSuggestionIndex = index
                                         "
-                                        @mousedown.prevent
                                         @click="selectSuggestion(item)"
                                     >
                                         <span
-                                            class="min-w-0 truncate font-medium text-gray-900 dark:text-gray-100"
+                                            class="min-w-0 flex-1 whitespace-normal break-words font-medium text-gray-900 dark:text-gray-100"
                                         >
                                             {{ item.description }}
                                         </span>
@@ -1418,15 +1428,15 @@ onUnmounted(() => {
                     >
                         <Link
                             :href="route('plu.info', { plu: item.plu })"
-                            class="flex flex-wrap items-center justify-between gap-3 rounded-lg transition hover:text-cyan-700 dark:hover:text-cyan-300"
+                            class="flex flex-wrap items-start justify-between gap-3 rounded-lg transition hover:text-cyan-700 dark:hover:text-cyan-300"
                         >
                             <span
-                                class="font-medium text-gray-900 dark:text-gray-100"
+                                class="min-w-0 flex-1 whitespace-normal break-words font-medium text-gray-900 dark:text-gray-100"
                             >
                                 {{ item.description }}
                             </span>
                             <span
-                                class="whitespace-nowrap text-sm text-gray-500 dark:text-gray-400"
+                                class="max-w-full whitespace-normal break-words text-left text-sm text-gray-500 dark:text-gray-400 sm:whitespace-nowrap sm:text-right"
                             >
                                 {{ item.plu }} · {{ item.unit }} · Fraction
                                 {{ item.fraction }}
@@ -1868,9 +1878,9 @@ onUnmounted(() => {
                                 "
                                 @click="openPanel(panel)"
                             >
-                                <span class="block truncate">{{
-                                    panel.label
-                                }}</span>
+                                <span class="block whitespace-normal break-words">
+                                    {{ panel.label }}
+                                </span>
                             </button>
                         </div>
                     </section>
@@ -2119,12 +2129,7 @@ onUnmounted(() => {
                                         class="whitespace-normal break-words border border-gray-200 px-1 py-1 text-gray-700 dark:border-gray-700 dark:text-gray-300"
                                     >
                                         <span
-                                            class="block break-words"
-                                            :class="
-                                                column === 'mechanism'
-                                                    ? 'line-clamp-2'
-                                                    : ''
-                                            "
+                                            class="block whitespace-normal break-words"
                                             :title="
                                                 column === 'mechanism'
                                                     ? String(

@@ -76,6 +76,81 @@ class ActualSales
                 || obi.obi_tipe
         SQL;
 
+    private const DETAIL_QUERY = <<<'SQL'
+        SELECT
+            SPLIT_PART(h.obi_nopb, '/', 1) AS nopb,
+            h.tgltrans::DATE AS tglpb,
+            sales.trjd_cus_kodemember AS mm,
+            customer.cus_namamember AS nama,
+            d.obi_prdcd,
+            (d.obi_hargasatuan + d.obi_ppn) * d.obi_qtyrealisasi AS rphobi,
+            sales.trjd_nominalamt AS rphd,
+            ((d.obi_hargasatuan + d.obi_ppn) * d.obi_qtyrealisasi)
+                - sales.trjd_nominalamt AS selrph,
+            d.obi_qtyrealisasi AS obireal,
+            sales.trjd_quantity * product.prd_frac AS dqty,
+            d.obi_qtyrealisasi - (sales.trjd_quantity * product.prd_frac) AS selqty
+        FROM tbtr_obi_d AS d
+        LEFT JOIN (
+            SELECT
+                obi_recid AS recid,
+                obi_nopb,
+                obi_tgltrans AS tgltrans,
+                obi_notrans AS notrans,
+                TO_CHAR(obi_tglstruk::DATE, 'YYYYMMDD')
+                    || obi_kdstation
+                    || obi_cashierid
+                    || obi_nostruk
+                    || obi_tipe AS obstruk
+            FROM tbtr_obi_h
+        ) AS h ON d.obi_tgltrans::DATE = h.tgltrans::DATE
+            AND d.obi_notrans = h.notrans
+        LEFT JOIN tbmaster_prodmast AS product ON product.prd_prdcd = d.obi_prdcd
+        LEFT JOIN tbtr_jualdetail AS sales ON h.obstruk =
+            TO_CHAR(sales.trjd_transactiondate, 'YYYYMMDD')
+                || sales.trjd_cashierstation
+                || sales.trjd_create_by
+                || sales.trjd_transactionno
+                || sales.trjd_transactiontype
+            AND d.obi_prdcd = sales.trjd_prdcd
+        LEFT JOIN tbmaster_customer AS customer
+            ON sales.trjd_cus_kodemember = customer.cus_kodemember
+        WHERE h.obstruk = ?
+        SQL;
+
+    private const HEADER_DETAIL_QUERY = <<<'SQL'
+        SELECT
+            SPLIT_PART(obi.obi_nopb, '/', 1) AS nopb,
+            obi.obi_tglpb::DATE AS tglpb,
+            obi.obi_notrans,
+            obi.obi_realorder + obi.obi_realppn AS realobi,
+            sales.jh_transactionamt AS rphstruk,
+            (obi.obi_realorder + obi.obi_realppn) - sales.jh_transactionamt AS selrph,
+            obi.obi_realdiskon AS dicsobi,
+            sales.jh_discountamt AS discstruk,
+            obi.obi_realdiskon - sales.jh_discountamt AS seldisc,
+            obi.obi_ekspedisi
+        FROM tbtr_obi_h AS obi
+        LEFT JOIN tbtr_jualheader AS sales ON
+            TO_CHAR(obi.obi_tglstruk::DATE, 'YYYYMMDD')
+                || obi.obi_kdstation
+                || obi.obi_cashierid
+                || obi.obi_nostruk
+                || obi.obi_tipe =
+            TO_CHAR(sales.jh_transactiondate, 'YYYYMMDD')
+                || sales.jh_cashierstation
+                || sales.jh_create_by
+                || sales.jh_transactionno
+                || sales.jh_transactiontype
+        WHERE
+            TO_CHAR(obi.obi_tglstruk::DATE, 'YYYYMMDD')
+                || obi.obi_kdstation
+                || obi.obi_cashierid
+                || obi.obi_nostruk
+                || obi.obi_tipe = ?
+        ORDER BY obi.obi_tglpb DESC
+        SQL;
+
     /**
      * @return Collection<int, stdClass>
      */
@@ -87,5 +162,21 @@ class ActualSales
             self::QUERY,
             [$date, $nextDate, $date, $nextDate],
         ));
+    }
+
+    /**
+     * @return Collection<int, stdClass>
+     */
+    public function detailRows(string $obstruk, ?string $connectionName = null): Collection
+    {
+        return collect(DB::connection($connectionName)->select(self::DETAIL_QUERY, [$obstruk]));
+    }
+
+    /**
+     * @return Collection<int, stdClass>
+     */
+    public function headerDetailRows(string $obstruk, ?string $connectionName = null): Collection
+    {
+        return collect(DB::connection($connectionName)->select(self::HEADER_DETAIL_QUERY, [$obstruk]));
     }
 }

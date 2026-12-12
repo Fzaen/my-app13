@@ -15,6 +15,49 @@ class LogisticsReceivingTest extends TestCase
             ->assertRedirect(route('login'));
     }
 
+    public function test_guest_is_redirected_to_login_from_receiving_data_refresh(): void
+    {
+        $this->getJson(route('logistics.receiving.data', ['tab' => 'items']))
+            ->assertUnauthorized();
+    }
+
+    public function test_receiving_data_refresh_returns_only_the_selected_tab_rows(): void
+    {
+        $user = (new DatabaseUser)->forceFill(['userid' => 'ED1']);
+        $response = null;
+
+        $queries = DB::connection('spi1m_banjarbaru_sim')->pretend(function () use ($user, &$response): void {
+            $response = $this->actingAs($user)
+                ->withSession(['selected_database' => 'spi1m_banjarbaru_sim'])
+                ->getJson(route('logistics.receiving.data', ['tab' => 'purchase-orders']));
+        });
+
+        $response->assertOk()->assertExactJson(['rows' => []]);
+        $dataQueries = collect($queries)->filter(
+            fn (array $query): bool => str_contains(strtolower($query['query']), 'dcp_batch_po'),
+        );
+        $this->assertCount(1, $dataQueries);
+        $this->assertStringContainsString(
+            'dcp_batch_po',
+            strtolower($dataQueries->first()['query']),
+        );
+        $this->assertStringNotContainsString(
+            'dcp_get_po',
+            strtolower($dataQueries->first()['query']),
+        );
+        $this->assertStringNotContainsString(
+            'dcp_real_po',
+            strtolower($dataQueries->first()['query']),
+        );
+    }
+
+    public function test_receiving_data_refresh_rejects_unknown_tabs(): void
+    {
+        $this->actingAs((new DatabaseUser)->forceFill(['userid' => 'ED1']))
+            ->getJson(route('logistics.receiving.data', ['tab' => 'unknown']))
+            ->assertNotFound();
+    }
+
     public function test_guest_is_redirected_to_login_from_supplier_return_details(): void
     {
         $this->get(route('logistics.receiving.supplier-returns', [

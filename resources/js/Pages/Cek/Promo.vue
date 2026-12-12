@@ -70,6 +70,55 @@ const sortStates = reactive({
     registered: { column: "", direction: "asc" },
     details: { column: "", direction: "asc" },
 });
+const mobileFieldsByTab = {
+    descriptions: [
+        { key: "promotion_type", label: "Jenis" },
+        { key: "promo_code", label: "Kode" },
+        { key: "promo_name", label: "Nama Promo" },
+        { key: "start_date", label: "Mulai" },
+        { key: "end_date", label: "Selesai" },
+        { key: "mechanism", label: "Mekanisme" },
+        { key: "value", label: "Nilai / Hadiah", numeric: true },
+        { key: "minimum", label: "Minimum", numeric: true },
+        { key: "created_by", label: "Dibuat Oleh" },
+    ],
+    recipients: [
+        { key: "promotion_type", label: "Jenis" },
+        { key: "member_code", label: "Member" },
+        { key: "member_name", label: "Nama" },
+        { key: "promo_code", label: "Kode Promo" },
+        { key: "receipt_number", label: "No. Transaksi" },
+        { key: "purchase_number", label: "No. PB" },
+        { key: "transaction_date", label: "Tanggal" },
+        { key: "reward", label: "Hadiah" },
+        { key: "reward_value", label: "Nilai", numeric: true },
+        { key: "created_by", label: "Kasir" },
+    ],
+    registered: [
+        { key: "promotion_type", label: "Jenis" },
+        { key: "status", label: "Status" },
+        { key: "member_code", label: "Member" },
+        { key: "member_name", label: "Nama" },
+        { key: "promo_code", label: "Kode Promo" },
+        { key: "used_date", label: "Tgl Gunakan" },
+    ],
+    details: [
+        { key: "promotion_type", label: "Jenis" },
+        { key: "plu", label: "PLU" },
+        { key: "description", label: "Deskripsi" },
+        { key: "value", label: "Nilai", numeric: true },
+        { key: "multiplier", label: "Kelipatan" },
+        { key: "minimum", label: "Minimum", numeric: true },
+        { key: "maximum", label: "Maksimum", numeric: true },
+        {
+            key: "maximum_per_member",
+            label: "Maks. Member / Hari",
+            numeric: true,
+        },
+        { key: "allocation", label: "Alokasi", numeric: true },
+        { key: "promo_code", label: "Kode Promo" },
+    ],
+};
 let promotionSuggestionTimer = null;
 let promotionSuggestionRequest = null;
 
@@ -90,6 +139,13 @@ const activeRows = computed(() => {
     );
 });
 
+const activeMobileFields = computed(
+    () => mobileFieldsByTab[activeTab.value] ?? [],
+);
+const activeSortState = computed(
+    () => sortStates[activeTab.value] ?? { column: "", direction: "asc" },
+);
+
 const toggleSort = (column) => {
     const state = sortStates[activeTab.value];
 
@@ -100,6 +156,20 @@ const toggleSort = (column) => {
     state.direction =
         state.column === column && state.direction === "asc" ? "desc" : "asc";
     state.column = column;
+};
+
+const setMobileSortColumn = (event) => {
+    const state = sortStates[activeTab.value];
+
+    if (state) {
+        state.column = event.target.value;
+    }
+};
+
+const toggleMobileSortDirection = () => {
+    if (activeSortState.value.column) {
+        toggleSort(activeSortState.value.column);
+    }
 };
 
 const sortIcon = (column) => {
@@ -136,7 +206,7 @@ const copyActiveTable = async () => {
     const rows = Array.from(table.querySelectorAll("tr")).map((row) =>
         Array.from(row.querySelectorAll("th, td"))
             .map((cell) =>
-                (cell.innerText ?? cell.textContent ?? "")
+                (cell.textContent ?? "")
                     .replace(/\s+/g, " ")
                     .trim(),
             )
@@ -237,6 +307,14 @@ const onPromotionSearchFocus = () => {
     }
 };
 
+const closePromotionSuggestions = (event) => {
+    if (event.currentTarget.contains(event.relatedTarget)) {
+        return;
+    }
+
+    promotionSuggestionsVisible.value = false;
+};
+
 const selectPromotionSuggestion = (suggestion) => {
     clearTimeout(promotionSuggestionTimer);
     promotionSuggestionRequest?.abort();
@@ -331,6 +409,16 @@ const formatNumber = (value) => {
         : "—";
 };
 
+const mobileFieldValue = (row, field) => {
+    const value = row[field.key];
+
+    if (value === null || value === undefined || value === "") {
+        return "—";
+    }
+
+    return field.numeric ? formatNumber(value) : value;
+};
+
 const promotionClass = (type) => {
     return type === "GIFT"
         ? "border-violet-200 bg-violet-100 text-violet-800 dark:border-violet-900 dark:bg-violet-950 dark:text-violet-200"
@@ -349,7 +437,10 @@ const promotionClass = (type) => {
                     :action="route('info.promo')"
                     class="flex flex-col gap-3 rounded-2xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-900 lg:flex-row lg:items-start"
                 >
-                    <div class="relative min-w-0 flex-1">
+                    <div
+                        class="relative min-w-0 flex-1"
+                        @focusout="closePromotionSuggestions"
+                    >
                         <label
                             for="promotion-search"
                             class="mb-1 block text-xs font-semibold text-gray-600 dark:text-gray-300"
@@ -375,13 +466,12 @@ const promotionClass = (type) => {
                             class="promo-search-input"
                             @input="onPromotionSearchInput"
                             @focus="onPromotionSearchFocus"
-                            @blur="promotionSuggestionsVisible = false"
                             @keydown="onPromotionSearchKeydown"
                         />
                         <ul
                             v-if="promotionSuggestionsVisible"
                             id="promotion-search-suggestions"
-                            class="absolute inset-x-0 top-full z-30 mt-1 max-h-72 overflow-auto rounded-xl border border-cyan-300 bg-white shadow-xl dark:border-cyan-800 dark:bg-gray-900"
+                            class="absolute inset-x-0 top-full z-30 mt-1 max-h-40 touch-pan-y overflow-y-auto rounded-xl border border-cyan-300 bg-white shadow-xl sm:max-h-72 dark:border-cyan-800 dark:bg-gray-900"
                             role="listbox"
                         >
                             <li
@@ -422,11 +512,11 @@ const promotionClass = (type) => {
                                                 ? 'bg-cyan-50 dark:bg-gray-800'
                                                 : ''
                                         "
-                                        @pointerdown.prevent="
-                                            selectPromotionSuggestion(suggestion)
-                                        "
                                         @mouseenter="
                                             activePromotionSuggestionIndex = index
+                                        "
+                                        @click="
+                                            selectPromotionSuggestion(suggestion)
                                         "
                                     >
                                         <span
@@ -439,11 +529,11 @@ const promotionClass = (type) => {
                                         >
                                             {{ suggestion.promotion_type }}
                                         </span>
-                                        <span class="min-w-0">
+                                        <span class="min-w-0 flex-1 whitespace-normal break-words">
                                             <span class="block font-bold text-cyan-800 dark:text-cyan-200">
                                                 {{ suggestion.promo_code }}
                                             </span>
-                                            <span class="block truncate text-xs text-gray-600 dark:text-gray-300">
+                                            <span class="block whitespace-normal break-words text-xs text-gray-600 dark:text-gray-300">
                                                 {{ suggestion.promo_name }}
                                             </span>
                                         </span>
@@ -556,6 +646,39 @@ const promotionClass = (type) => {
                         {{ copyMessage }}
                     </p>
 
+                    <div class="flex gap-2 xl:hidden">
+                        <label class="min-w-0 flex-1">
+                            <span class="sr-only">Urutkan hasil promo</span>
+                            <select
+                                :value="activeSortState.column"
+                                class="min-h-10 w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 dark:border-gray-700 dark:bg-gray-950 dark:text-white"
+                                @change="setMobileSortColumn"
+                            >
+                                <option value="">Urutkan berdasarkan...</option>
+                                <option
+                                    v-for="field in activeMobileFields"
+                                    :key="field.key"
+                                    :value="field.key"
+                                >
+                                    {{ field.label }}
+                                </option>
+                            </select>
+                        </label>
+                        <button
+                            type="button"
+                            class="min-h-10 shrink-0 rounded-xl border border-cyan-300 px-3 py-2 text-sm font-semibold text-cyan-800 disabled:cursor-not-allowed disabled:opacity-50 dark:border-cyan-800 dark:text-cyan-200"
+                            :disabled="!activeSortState.column"
+                            :aria-label="
+                                activeSortState.direction === 'asc'
+                                    ? 'Urutan naik. Ubah ke urutan turun'
+                                    : 'Urutan turun. Ubah ke urutan naik'
+                            "
+                            @click="toggleMobileSortDirection"
+                        >
+                            {{ activeSortState.direction === "asc" ? "Naik ↑" : "Turun ↓" }}
+                        </button>
+                    </div>
+
                     <section
                         v-show="activeTab === 'descriptions'"
                         id="promo-panel-descriptions"
@@ -563,7 +686,35 @@ const promotionClass = (type) => {
                         aria-labelledby="promo-tab-descriptions"
                         class="overflow-hidden rounded-xl border border-gray-200 dark:border-gray-700"
                     >
-                        <div class="overflow-x-auto">
+                        <div class="space-y-3 p-3 xl:hidden">
+                            <article
+                                v-for="(row, index) in activeRows"
+                                :key="`${activeTab}-${index}`"
+                                class="rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-700 dark:bg-gray-900"
+                            >
+                                <dl class="grid gap-3 sm:grid-cols-2">
+                                    <div
+                                        v-for="field in activeMobileFields"
+                                        :key="field.key"
+                                        class="min-w-0"
+                                    >
+                                        <dt class="text-xs font-semibold text-gray-500 dark:text-gray-400">
+                                            {{ field.label }}
+                                        </dt>
+                                        <dd class="mt-1 whitespace-normal break-words text-sm text-gray-900 dark:text-gray-100">
+                                            {{ mobileFieldValue(row, field) }}
+                                        </dd>
+                                    </div>
+                                </dl>
+                            </article>
+                            <p
+                                v-if="activeRows.length === 0"
+                                class="text-sm text-gray-500 dark:text-gray-400"
+                            >
+                                Tidak ada data yang cocok.
+                            </p>
+                        </div>
+                        <div class="hidden overflow-x-auto xl:block">
                             <table class="w-full min-w-[1100px] text-sm">
                                 <thead class="bg-cyan-50 text-left text-xs uppercase tracking-wide text-gray-600 dark:bg-gray-800 dark:text-gray-300">
                                     <tr>
@@ -604,7 +755,7 @@ const promotionClass = (type) => {
                                             </span>
                                         </td>
                                         <td class="px-4 py-3 font-bold text-cyan-700 dark:text-cyan-300">{{ row.promo_code }}</td>
-                                        <td class="px-4 py-3">{{ row.promo_name }}</td>
+                                        <td class="max-w-40 whitespace-normal break-words px-4 py-3">{{ row.promo_name }}</td>
                                         <td class="px-4 py-3">{{ row.start_date }}</td>
                                         <td class="px-4 py-3">{{ row.end_date }}</td>
                                         <td
@@ -629,7 +780,35 @@ const promotionClass = (type) => {
                         aria-labelledby="promo-tab-recipients"
                         class="overflow-hidden rounded-xl border border-gray-200 dark:border-gray-700"
                     >
-                        <div class="overflow-x-auto">
+                        <div class="space-y-3 p-3 xl:hidden">
+                            <article
+                                v-for="(row, index) in activeRows"
+                                :key="`${activeTab}-${index}`"
+                                class="rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-700 dark:bg-gray-900"
+                            >
+                                <dl class="grid gap-3 sm:grid-cols-2">
+                                    <div
+                                        v-for="field in activeMobileFields"
+                                        :key="field.key"
+                                        class="min-w-0"
+                                    >
+                                        <dt class="text-xs font-semibold text-gray-500 dark:text-gray-400">
+                                            {{ field.label }}
+                                        </dt>
+                                        <dd class="mt-1 whitespace-normal break-words text-sm text-gray-900 dark:text-gray-100">
+                                            {{ mobileFieldValue(row, field) }}
+                                        </dd>
+                                    </div>
+                                </dl>
+                            </article>
+                            <p
+                                v-if="activeRows.length === 0"
+                                class="text-sm text-gray-500 dark:text-gray-400"
+                            >
+                                Tidak ada data yang cocok.
+                            </p>
+                        </div>
+                        <div class="hidden overflow-x-auto xl:block">
                             <table class="w-full min-w-[1250px] text-sm">
                                 <thead class="bg-cyan-50 text-left text-xs uppercase tracking-wide text-gray-600 dark:bg-gray-800 dark:text-gray-300">
                                     <tr>
@@ -672,12 +851,12 @@ const promotionClass = (type) => {
                                             </span>
                                         </td>
                                         <td class="px-4 py-3 font-semibold">{{ row.member_code }}</td>
-                                        <td class="px-4 py-3">{{ row.member_name || "—" }}</td>
+                                        <td class="max-w-40 whitespace-normal break-words px-4 py-3">{{ row.member_name || "—" }}</td>
                                         <td class="px-4 py-3">{{ row.promo_code }}</td>
                                         <td class="px-4 py-3">{{ row.receipt_number }}</td>
                                         <td class="px-4 py-3">{{ row.purchase_number || "—" }}</td>
                                         <td class="px-4 py-3">{{ row.transaction_date }}</td>
-                                        <td class="px-4 py-3">{{ row.reward }}</td>
+                                        <td class="max-w-40 whitespace-normal break-words px-4 py-3">{{ row.reward }}</td>
                                         <td class="px-4 py-3 text-right">{{ formatNumber(row.reward_value) }}</td>
                                         <td class="px-4 py-3">{{ row.created_by || "—" }}</td>
                                     </tr>
@@ -693,7 +872,35 @@ const promotionClass = (type) => {
                         aria-labelledby="promo-tab-registered"
                         class="overflow-hidden rounded-xl border border-gray-200 dark:border-gray-700"
                     >
-                        <div class="overflow-x-auto">
+                        <div class="space-y-3 p-3 xl:hidden">
+                            <article
+                                v-for="(row, index) in activeRows"
+                                :key="`${activeTab}-${index}`"
+                                class="rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-700 dark:bg-gray-900"
+                            >
+                                <dl class="grid gap-3 sm:grid-cols-2">
+                                    <div
+                                        v-for="field in activeMobileFields"
+                                        :key="field.key"
+                                        class="min-w-0"
+                                    >
+                                        <dt class="text-xs font-semibold text-gray-500 dark:text-gray-400">
+                                            {{ field.label }}
+                                        </dt>
+                                        <dd class="mt-1 whitespace-normal break-words text-sm text-gray-900 dark:text-gray-100">
+                                            {{ mobileFieldValue(row, field) }}
+                                        </dd>
+                                    </div>
+                                </dl>
+                            </article>
+                            <p
+                                v-if="activeRows.length === 0"
+                                class="text-sm text-gray-500 dark:text-gray-400"
+                            >
+                                Tidak ada data yang cocok.
+                            </p>
+                        </div>
+                        <div class="hidden overflow-x-auto xl:block">
                             <table class="w-full min-w-[900px] text-sm">
                                 <thead class="bg-cyan-50 text-left text-xs uppercase tracking-wide text-gray-600 dark:bg-gray-800 dark:text-gray-300">
                                     <tr>
@@ -736,7 +943,7 @@ const promotionClass = (type) => {
                                             </span>
                                         </td>
                                         <td class="px-4 py-3 font-semibold">{{ row.member_code }}</td>
-                                        <td class="px-4 py-3">{{ row.member_name || "—" }}</td>
+                                        <td class="max-w-40 whitespace-normal break-words px-4 py-3">{{ row.member_name || "—" }}</td>
                                         <td class="px-4 py-3">{{ row.promo_code }}</td>
                                         <td class="px-4 py-3">
                                             <span
@@ -767,7 +974,35 @@ const promotionClass = (type) => {
                         aria-labelledby="promo-tab-details"
                         class="overflow-hidden rounded-xl border border-gray-200 dark:border-gray-700"
                     >
-                        <div class="overflow-x-auto">
+                        <div class="space-y-3 p-3 xl:hidden">
+                            <article
+                                v-for="(row, index) in activeRows"
+                                :key="`${activeTab}-${index}`"
+                                class="rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-700 dark:bg-gray-900"
+                            >
+                                <dl class="grid gap-3 sm:grid-cols-2">
+                                    <div
+                                        v-for="field in activeMobileFields"
+                                        :key="field.key"
+                                        class="min-w-0"
+                                    >
+                                        <dt class="text-xs font-semibold text-gray-500 dark:text-gray-400">
+                                            {{ field.label }}
+                                        </dt>
+                                        <dd class="mt-1 whitespace-normal break-words text-sm text-gray-900 dark:text-gray-100">
+                                            {{ mobileFieldValue(row, field) }}
+                                        </dd>
+                                    </div>
+                                </dl>
+                            </article>
+                            <p
+                                v-if="activeRows.length === 0"
+                                class="text-sm text-gray-500 dark:text-gray-400"
+                            >
+                                Tidak ada data yang cocok.
+                            </p>
+                        </div>
+                        <div class="hidden overflow-x-auto xl:block">
                             <table class="w-full min-w-[1150px] text-sm">
                                 <thead class="bg-cyan-50 text-left text-xs uppercase tracking-wide text-gray-600 dark:bg-gray-800 dark:text-gray-300">
                                     <tr>
@@ -810,7 +1045,7 @@ const promotionClass = (type) => {
                                             </span>
                                         </td>
                                         <td class="px-4 py-3 font-semibold">{{ row.plu }}</td>
-                                        <td class="px-4 py-3">{{ row.description || "—" }}</td>
+                                        <td class="max-w-48 whitespace-normal break-words px-4 py-3">{{ row.description || "—" }}</td>
                                         <td class="px-4 py-3 text-right">{{ formatNumber(row.value) }}</td>
                                         <td class="px-4 py-3">{{ row.multiplier || "—" }}</td>
                                         <td class="px-4 py-3 text-right">{{ formatNumber(row.minimum) }}</td>
