@@ -67,6 +67,29 @@ const reportHref = (report, filters = {}, startDate = null) => {
     return `${route("pb.reports.show", { report })}${queryString ? `?${queryString}` : ""}`;
 };
 
+const prasonasReports = [
+    ["slp", "SLP"],
+    ["spb", "SPB"],
+    ["acost-null", "ACOST NULL"],
+    ["acost-25", "ACOST 25%"],
+    ["plano-storage-zero", "PLANO STORAGE <= 0"],
+    ["plano-ada-lpp-zero", "PLANO ADA LPP 0"],
+    ["lpp-ada-plano-zero", "LPP ADA PLANO 0"],
+    ["plano-minus", "PLANO MINUS"],
+    ["lpp-minus", "LPP MINUS"],
+    ["non-lokasi", "NON LOKASI"],
+    ["discontinue", "DISCONTINUE"],
+    ["tag-nx", "TAG N.X"],
+    ["stock-retur", "STOCK RETUR"],
+    ["stock-rusak", "STOCK RUSAK"],
+    ["monitoring-biggest-25", "MONITORING BIGGEST 25"],
+    ["monitoring-sonas01", "MONITORING SONAS01"],
+    ["monitoring-sonas02", "MONITORING SONAS02"],
+    ["all-lokasi", "ALL LOKASI"],
+    ["lokasi-sonas", "LOKASI SONAS"],
+    ["budget-so", "BUDGET SO"],
+];
+
 const navigationMenus = [
     {
         label: "SO",
@@ -81,6 +104,29 @@ const navigationMenus = [
                     { label: "Laporan SOIC", route: "so.ic.report", accent: "maroon" },
                     { label: "REKAP SOIC", route: "so.ic.recap", accent: "maroon" },
                 ],
+            },
+            {
+                label: "PRASONAS",
+                accent: "maroon",
+                children: prasonasReports.map(([report, label]) => ({
+                    label,
+                    href: route("so.prasonas.report", { report }),
+                    accent: "maroon",
+                })),
+            },
+            {
+                label: "SONAS",
+                accent: "maroon",
+                children: [
+                    ["live-lhso", "LIVE LHSO"],
+                    ["live-manual-so", "LIVE MANUAL SO"],
+                    ["rekap-lhso-plu", "REKAP LHSO BY PLU"],
+                    ["rekap-lhso-lokasi", "REKAP LHSO BY LOKASI"],
+                ].map(([report, label]) => ({
+                    label,
+                    href: route("so.sonas.report", { report }),
+                    accent: "maroon",
+                })),
             },
         ],
     },
@@ -143,6 +189,14 @@ const navigationMenus = [
                 children: [
                     { label: "SLPICKER", route: "sl.picker" },
                     { label: "SLPICKING", route: "sl.picking" },
+                ],
+            },
+            {
+                label: "Performa",
+                children: [
+                    { label: "Picking", route: "performance.picking" },
+                    { label: "Packing", route: "performance.packing" },
+                    { label: "Review per orang", route: "performance.review" },
                 ],
             },
         ],

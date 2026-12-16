@@ -28,7 +28,7 @@ class MonitoringPbController extends Controller
             'plu_order.*' => ['required', 'string', 'max:32', 'distinct'],
             'saran_order' => ['sometimes', 'array', 'max:50000'],
             'saran_order.*' => ['required', 'integer', 'min:0', 'max:999999999'],
-            'columns' => ['required', 'array', 'min:1', 'max:21'],
+            'columns' => ['required', 'array', 'min:1', 'max:24'],
             'columns.*' => ['required', 'string', Rule::in(PbMonitoringExport::columnKeys()), 'distinct'],
         ]);
 

@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onUnmounted, ref, watch } from "vue";
 import Modal from "@/Components/Modal.vue";
+import LineChart from "@/Components/LineChart.vue";
 import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout.vue";
 import { Head, Link, router } from "@inertiajs/vue3";
 import { copyTextToClipboard } from "@/clipboard";
@@ -511,124 +512,165 @@ const formatChartMoney = (value) => {
     return formatWholeNumber(amount);
 };
 
-const monthlySalesChart = computed(() => {
-    if (panelRows.value.length === 0) {
-        return null;
-    }
-
-    const width = 1100;
-    const height = 390;
-    const plotLeft = 120;
-    const plotRight = 1030;
-    const plotTop = 64;
-    const plotBottom = 310;
-    const plotWidth = plotRight - plotLeft;
-    const plotHeight = plotBottom - plotTop;
-    const domainFor = (values) => {
-        const minimum = Math.min(0, ...values);
-        const maximum = Math.max(0, ...values);
-        const padding = Math.max(1, (maximum - minimum) * 0.1);
-
-        return {
-            minimum: minimum < 0 ? minimum - padding : 0,
-            maximum: maximum > 0 ? maximum + padding : 1,
-        };
-    };
-    const salesDomain = domainFor(
-        panelRows.value.map((row) => Number(row.sales) || 0),
-    );
-    const marginDomain = domainFor(
-        panelRows.value.map((row) => Number(row.margin) || 0),
-    );
-    const membersDomain = domainFor(
-        panelRows.value.map((row) => Number(row.members) || 0),
-    );
-    const yFor = (value, domain) =>
-        plotBottom -
-        ((Number(value) - domain.minimum) /
-            (domain.maximum - domain.minimum)) *
-            plotHeight;
-    const points = panelRows.value.map((row, index) => {
-        const x =
-            panelRows.value.length === 1
-                ? plotLeft + plotWidth / 2
-                : plotLeft + (index * plotWidth) / (panelRows.value.length - 1);
-        const seriesPoint = (value, domain, label, labelPosition) => {
-            const y = yFor(Number(value) || 0, domain);
-
-            return {
-                x,
-                y,
-                labelY:
-                    labelPosition === "below"
-                        ? Math.min(plotBottom - 20, y + 7)
-                        : Math.max(plotTop + 2, y - 25),
-                label,
-            };
-        };
-
-        return {
-            month: row.mon,
-            sales: seriesPoint(
-                row.sales,
-                salesDomain,
-                formatChartMoney(row.sales),
-                "above",
-            ),
-            margin: seriesPoint(
-                row.margin,
-                marginDomain,
-                formatChartMoney(row.margin),
-                "below",
-            ),
-            members: seriesPoint(
-                row.members,
-                membersDomain,
-                formatWholeNumber(row.members),
-                "above",
-            ),
-        };
-    });
-    const pathFor = (series) =>
-        points
-            .map(
-                (point, index) =>
-                    `${index === 0 ? "M" : "L"} ${point[series].x} ${point[series].y}`,
-            )
-            .join(" ");
-    const salesPath = pathFor("sales");
-    const firstPoint = points[0];
-    const lastPoint = points[points.length - 1];
-    const salesBaseline = yFor(0, salesDomain);
-    const gridLines = Array.from({ length: 5 }, (_, index) => {
-        const fraction = index / 4;
-        const valueAt = (domain) =>
-            domain.minimum + (domain.maximum - domain.minimum) * (1 - fraction);
-
-        return {
-            y: plotTop + plotHeight * fraction,
-            sales: formatChartMoney(valueAt(salesDomain)),
-            margin: formatChartMoney(valueAt(marginDomain)),
-            members: formatWholeNumber(valueAt(membersDomain)),
-        };
-    });
+const monthlySalesChartData = computed(() => {
+    const isSalesVisible = visibleSalesSeries.value.sales;
+    const isMarginVisible = visibleSalesSeries.value.margin;
+    const areMembersVisible = visibleSalesSeries.value.members;
 
     return {
-        width,
-        height,
-        plotLeft,
-        plotRight,
-        plotTop,
-        plotBottom,
-        gridLines,
-        points,
-        salesPath,
-        salesBaseline,
-        marginPath: pathFor("margin"),
-        membersPath: pathFor("members"),
-        salesAreaPath: `${salesPath} L ${lastPoint.sales.x} ${salesBaseline} L ${firstPoint.sales.x} ${salesBaseline} Z`,
+        labels: panelRows.value.map((row) => row.mon),
+        datasets: [
+            {
+                label: "Sales",
+                data: panelRows.value.map((row) =>
+                    isSalesVisible ? Number(row.sales) || 0 : null,
+                ),
+                yAxisID: "sales",
+                borderColor: "#22c55e",
+                backgroundColor: "rgba(34, 197, 94, 0.12)",
+                pointBackgroundColor: "#22c55e",
+                pointBorderColor: "#111827",
+                pointBorderWidth: 2,
+                pointRadius: 4,
+                pointHoverRadius: 6,
+                borderWidth: 3,
+                tension: 0.3,
+                fill: true,
+                valueLabelFormatter: formatChartMoney,
+                valueLabelOffset: -17,
+            },
+            {
+                label: "Margin",
+                data: panelRows.value.map((row) =>
+                    isMarginVisible ? Number(row.margin) || 0 : null,
+                ),
+                yAxisID: "margin",
+                borderColor: "#eab308",
+                backgroundColor: "#eab308",
+                pointBackgroundColor: "#eab308",
+                pointBorderColor: "#111827",
+                pointBorderWidth: 2,
+                pointRadius: 4,
+                pointHoverRadius: 6,
+                borderWidth: 3,
+                tension: 0.3,
+                valueLabelFormatter: formatChartMoney,
+                valueLabelOffset: 16,
+            },
+            {
+                label: "Member",
+                data: panelRows.value.map((row) =>
+                    areMembersVisible ? Number(row.members) || 0 : null,
+                ),
+                yAxisID: "members",
+                borderColor: "#ef4444",
+                backgroundColor: "#ef4444",
+                pointBackgroundColor: "#ef4444",
+                pointBorderColor: "#111827",
+                pointBorderWidth: 2,
+                pointRadius: 4,
+                pointHoverRadius: 6,
+                borderWidth: 3,
+                tension: 0.3,
+                valueLabelFormatter: formatWholeNumber,
+                valueLabelOffset: -33,
+            },
+        ],
     };
 });
+const monthlySalesChartOptions = computed(() => ({
+    responsive: true,
+    maintainAspectRatio: false,
+    interaction: {
+        mode: "index",
+        intersect: false,
+    },
+    plugins: {
+        legend: {
+            display: false,
+        },
+        title: {
+            display: true,
+            text: `SALES PER BULAN PLU ${props.product?.plu ?? ""}`,
+            color: "#fbbf24",
+            font: {
+                size: 18,
+                weight: "bold",
+            },
+            padding: {
+                top: 12,
+                bottom: 12,
+            },
+        },
+        tooltip: {
+            filter: (item) => item.parsed.y !== null,
+            callbacks: {
+                label: (item) => {
+                    const formatValue =
+                        item.dataset.label === "Member"
+                            ? formatWholeNumber
+                            : formatChartMoney;
+
+                    return `${item.dataset.label}: ${formatValue(item.parsed.y)}`;
+                },
+            },
+        },
+    },
+    scales: {
+        x: {
+            ticks: {
+                color: "#9ca3af",
+                maxRotation: 0,
+            },
+            grid: {
+                display: false,
+            },
+        },
+        sales: {
+            type: "linear",
+            position: "left",
+            display: visibleSalesSeries.value.sales,
+            beginAtZero: true,
+            ticks: {
+                color: "#22c55e",
+                callback: formatChartMoney,
+            },
+            grid: {
+                color: "#374151",
+                borderDash: [3, 5],
+            },
+        },
+        margin: {
+            type: "linear",
+            position: "left",
+            display: visibleSalesSeries.value.margin,
+            beginAtZero: true,
+            ticks: {
+                color: "#eab308",
+                callback: formatChartMoney,
+            },
+            grid: {
+                drawOnChartArea: false,
+            },
+        },
+        members: {
+            type: "linear",
+            position: "right",
+            display: visibleSalesSeries.value.members,
+            beginAtZero: true,
+            ticks: {
+                color: "#ef4444",
+                callback: formatWholeNumber,
+            },
+            grid: {
+                drawOnChartArea: false,
+            },
+        },
+    },
+    animation: {
+        duration: 500,
+    },
+}));
 
 const marginTextClass = (value) => {
     if (!hasProductValue(value)) {
@@ -2442,258 +2484,17 @@ onUnmounted(() => {
                                 class="overflow-hidden rounded-xl border border-gray-700 bg-gray-950"
                                 aria-label="Grafik penjualan bulanan"
                             >
-                                <svg
-                                    :viewBox="`0 0 ${monthlySalesChart.width} ${monthlySalesChart.height}`"
-                                    class="block h-auto w-full"
-                                    role="img"
-                                    :aria-label="`Grafik penjualan, margin, dan member PLU ${product.plu}`"
-                                >
-                                    <title>
-                                        Sales per bulan PLU {{ product.plu }}
-                                    </title>
-                                    <defs>
-                                        <linearGradient
-                                            id="sales-area-gradient"
-                                            x1="0"
-                                            y1="0"
-                                            x2="0"
-                                            y2="1"
-                                        >
-                                            <stop
-                                                offset="0%"
-                                                stop-color="#16a34a"
-                                                stop-opacity="0.35"
-                                            />
-                                            <stop
-                                                offset="100%"
-                                                stop-color="#16a34a"
-                                                stop-opacity="0.02"
-                                            />
-                                        </linearGradient>
-                                    </defs>
-                                    <text
-                                        :x="monthlySalesChart.width / 2"
-                                        y="30"
-                                        fill="#fbbf24"
-                                        text-anchor="middle"
-                                        font-size="18"
-                                        font-weight="700"
+                                <div class="overflow-x-auto">
+                                    <div
+                                        class="h-[340px] min-w-[900px] sm:h-[390px] lg:min-w-0"
                                     >
-                                        SALES PER BULAN PLU {{ product.plu }}
-                                    </text>
-                                    <text
-                                        v-if="visibleSalesSeries.sales"
-                                        transform="rotate(-90 15 187)"
-                                        x="15"
-                                        y="187"
-                                        fill="#22c55e"
-                                        text-anchor="middle"
-                                        font-size="10"
-                                    >
-                                        Sales (jt)
-                                    </text>
-                                    <text
-                                        v-if="visibleSalesSeries.margin"
-                                        transform="rotate(-90 43 187)"
-                                        x="43"
-                                        y="187"
-                                        fill="#eab308"
-                                        text-anchor="middle"
-                                        font-size="10"
-                                    >
-                                        Margin (jt)
-                                    </text>
-                                    <text
-                                        v-if="visibleSalesSeries.members"
-                                        transform="rotate(90 1082 187)"
-                                        x="1082"
-                                        y="187"
-                                        fill="#ef4444"
-                                        text-anchor="middle"
-                                        font-size="10"
-                                    >
-                                        Member
-                                    </text>
-                                    <g
-                                        v-for="(line, index) in monthlySalesChart.gridLines"
-                                        :key="`grid-${index}`"
-                                    >
-                                        <line
-                                            :x1="monthlySalesChart.plotLeft"
-                                            :x2="monthlySalesChart.plotRight"
-                                            :y1="line.y"
-                                            :y2="line.y"
-                                            stroke="#374151"
-                                            stroke-dasharray="3 5"
+                                        <LineChart
+                                            :data="monthlySalesChartData"
+                                            :options="monthlySalesChartOptions"
+                                            :aria-label="`Grafik penjualan, margin, dan member PLU ${product.plu}`"
                                         />
-                                        <text
-                                            v-if="visibleSalesSeries.sales"
-                                            :x="monthlySalesChart.plotLeft - 8"
-                                            :y="line.y + 4"
-                                            fill="#22c55e"
-                                            text-anchor="end"
-                                            font-size="11"
-                                        >
-                                            {{ line.sales }}
-                                        </text>
-                                        <text
-                                            v-if="visibleSalesSeries.margin"
-                                            :x="monthlySalesChart.plotLeft - 48"
-                                            :y="line.y + 4"
-                                            fill="#eab308"
-                                            text-anchor="end"
-                                            font-size="10"
-                                        >
-                                            {{ line.margin }}
-                                        </text>
-                                        <text
-                                            v-if="visibleSalesSeries.members"
-                                            :x="monthlySalesChart.plotRight + 10"
-                                            :y="line.y + 4"
-                                            fill="#ef4444"
-                                            text-anchor="start"
-                                            font-size="11"
-                                        >
-                                            {{ line.members }}
-                                        </text>
-                                    </g>
-                                    <path
-                                        v-if="visibleSalesSeries.sales"
-                                        :d="monthlySalesChart.salesAreaPath"
-                                        fill="url(#sales-area-gradient)"
-                                    />
-                                    <path
-                                        v-if="visibleSalesSeries.sales"
-                                        :d="monthlySalesChart.salesPath"
-                                        fill="none"
-                                        stroke="#22c55e"
-                                        stroke-width="3"
-                                        stroke-linecap="round"
-                                        stroke-linejoin="round"
-                                    />
-                                    <path
-                                        v-if="visibleSalesSeries.members"
-                                        :d="monthlySalesChart.membersPath"
-                                        fill="none"
-                                        stroke="#ef4444"
-                                        stroke-width="3"
-                                        stroke-linecap="round"
-                                        stroke-linejoin="round"
-                                    />
-                                    <path
-                                        v-if="visibleSalesSeries.margin"
-                                        :d="monthlySalesChart.marginPath"
-                                        fill="none"
-                                        stroke="#eab308"
-                                        stroke-width="3"
-                                        stroke-linecap="round"
-                                        stroke-linejoin="round"
-                                    />
-                                    <g
-                                        v-for="point in monthlySalesChart.points"
-                                        :key="point.month"
-                                    >
-                                        <circle
-                                            v-if="visibleSalesSeries.sales"
-                                            :cx="point.sales.x"
-                                            :cy="point.sales.y"
-                                            r="4"
-                                            fill="#22c55e"
-                                            stroke="#111827"
-                                            stroke-width="2"
-                                        />
-                                        <circle
-                                            v-if="visibleSalesSeries.members"
-                                            :cx="point.members.x"
-                                            :cy="point.members.y"
-                                            r="4"
-                                            fill="#ef4444"
-                                            stroke="#111827"
-                                            stroke-width="2"
-                                        />
-                                        <circle
-                                            v-if="visibleSalesSeries.margin"
-                                            :cx="point.margin.x"
-                                            :cy="point.margin.y"
-                                            r="4"
-                                            fill="#eab308"
-                                            stroke="#111827"
-                                            stroke-width="2"
-                                        />
-                                        <g
-                                            v-if="visibleSalesSeries.sales"
-                                            :transform="`translate(${point.sales.x - 31} ${point.sales.labelY})`"
-                                        >
-                                            <rect
-                                                width="62"
-                                                height="19"
-                                                rx="5"
-                                                fill="#f3f4f6"
-                                            />
-                                            <text
-                                                x="31"
-                                                y="13"
-                                                fill="#166534"
-                                                text-anchor="middle"
-                                                font-size="10"
-                                                font-weight="700"
-                                            >
-                                                {{ point.sales.label }}
-                                            </text>
-                                        </g>
-                                        <g
-                                            v-if="visibleSalesSeries.members"
-                                            :transform="`translate(${point.members.x - 31} ${point.members.labelY})`"
-                                        >
-                                            <rect
-                                                width="62"
-                                                height="19"
-                                                rx="5"
-                                                fill="#f3f4f6"
-                                            />
-                                            <text
-                                                x="31"
-                                                y="13"
-                                                fill="#b91c1c"
-                                                text-anchor="middle"
-                                                font-size="10"
-                                                font-weight="700"
-                                            >
-                                                {{ point.members.label }}
-                                            </text>
-                                        </g>
-                                        <g
-                                            v-if="visibleSalesSeries.margin"
-                                            :transform="`translate(${point.margin.x - 31} ${point.margin.labelY})`"
-                                        >
-                                            <rect
-                                                width="62"
-                                                height="19"
-                                                rx="5"
-                                                fill="#f3f4f6"
-                                            />
-                                            <text
-                                                x="31"
-                                                y="13"
-                                                fill="#854d0e"
-                                                text-anchor="middle"
-                                                font-size="10"
-                                                font-weight="700"
-                                            >
-                                                {{ point.margin.label }}
-                                            </text>
-                                        </g>
-                                        <text
-                                            :x="point.sales.x"
-                                            :y="monthlySalesChart.plotBottom + 24"
-                                            fill="#9ca3af"
-                                            text-anchor="middle"
-                                            font-size="11"
-                                        >
-                                            {{ point.month }}
-                                        </text>
-                                    </g>
-                                </svg>
+                                    </div>
+                                </div>
                                 <div
                                     class="flex flex-wrap justify-center gap-5 border-t border-gray-800 px-3 py-2 text-xs text-gray-300"
                                 >

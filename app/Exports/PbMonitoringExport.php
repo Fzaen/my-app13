@@ -27,18 +27,21 @@ class PbMonitoringExport extends TextColumnValueBinder implements FromCollection
         'poout' => ['label' => 'POOUT', 'group' => null],
         'avgqty_6m' => ['label' => '6M', 'group' => 'avgqty'],
         'avgqty_3m' => ['label' => '3M', 'group' => 'avgqty'],
-        'avgqty_1m' => ['label' => '1M', 'group' => 'avgqty'],
-        'avgqty_max' => ['label' => 'Bulan Terbanyak', 'group' => 'avgqty'],
+        'avgqty_cm' => ['label' => 'CM', 'group' => 'avgqty'],
+        'avgqty_max' => ['label' => 'Max', 'group' => 'avgqty'],
         'avgmm_6m' => ['label' => '6M', 'group' => 'avgmm'],
         'avgmm_3m' => ['label' => '3M', 'group' => 'avgmm'],
-        'avgmm_1m' => ['label' => '1M', 'group' => 'avgmm'],
-        'avgmm_max' => ['label' => 'Bulan Terbanyak', 'group' => 'avgmm'],
+        'avgmm_cm' => ['label' => 'CM', 'group' => 'avgmm'],
+        'avgmm_max' => ['label' => 'Max', 'group' => 'avgmm'],
         'dsi_6m' => ['label' => '6M', 'group' => 'dsi'],
         'dsi_3m' => ['label' => '3M', 'group' => 'dsi'],
-        'dsi_1m' => ['label' => '1M', 'group' => 'dsi'],
+        'dsi_cm' => ['label' => 'CM', 'group' => 'dsi'],
         'dsistock' => ['label' => 'Stok', 'group' => 'dsi'],
         'dsi_hari' => ['label' => 'Hari', 'group' => 'dsi'],
         'saran_order' => ['label' => 'Saran Order', 'group' => null],
+        'estimasi_dsi' => ['label' => 'Estimasi DSI', 'group' => null],
+        'kodesupp' => ['label' => 'KODESUPP', 'group' => null],
+        'supplier' => ['label' => 'SUPPLIER', 'group' => null],
     ];
 
     /**
@@ -171,8 +174,28 @@ class PbMonitoringExport extends TextColumnValueBinder implements FromCollection
         }
 
         return array_map(
-            fn (string $column): mixed => $row->{$column},
+            fn (string $column): mixed => $column === 'estimasi_dsi'
+                ? $this->estimatedDsi($row)
+                : $row->{$column},
             $this->columns,
+        );
+    }
+
+    private function estimatedDsi(stdClass $row): ?float
+    {
+        $averageQty = (float) ($row->avgqty_3m ?? 0);
+
+        if ($averageQty <= 0) {
+            return null;
+        }
+
+        return round(
+            (
+                (float) ($row->stockctn ?? 0)
+                + (float) ($row->poout ?? 0)
+                + (float) ($row->saran_order ?? 0)
+            ) / $averageQty,
+            1,
         );
     }
 }

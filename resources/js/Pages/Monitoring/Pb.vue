@@ -21,18 +21,34 @@ const columns = [
     { key: "poout", label: "POOUT", numeric: true },
     { key: "avgqty_6m", label: "6M", group: "avgqty", numeric: true },
     { key: "avgqty_3m", label: "3M", group: "avgqty", numeric: true },
-    { key: "avgqty_1m", label: "1M", group: "avgqty", numeric: true },
-    { key: "avgqty_max", label: "Bulan Terbanyak", group: "avgqty", numeric: true },
+    { key: "avgqty_cm", label: "CM", group: "avgqty", numeric: true },
+    { key: "avgqty_max", label: "Max", group: "avgqty", numeric: true },
     { key: "avgmm_6m", label: "6M", group: "avgmm", numeric: true },
     { key: "avgmm_3m", label: "3M", group: "avgmm", numeric: true },
-    { key: "avgmm_1m", label: "1M", group: "avgmm", numeric: true },
-    { key: "avgmm_max", label: "Bulan Terbanyak", group: "avgmm", numeric: true },
+    { key: "avgmm_cm", label: "CM", group: "avgmm", numeric: true },
+    { key: "avgmm_max", label: "Max", group: "avgmm", numeric: true },
     { key: "dsi_6m", label: "6M", group: "dsi", numeric: true },
     { key: "dsi_3m", label: "3M", group: "dsi", numeric: true },
-    { key: "dsi_1m", label: "1M", group: "dsi", numeric: true },
+    { key: "dsi_cm", label: "CM", group: "dsi", numeric: true },
     { key: "dsistock", label: "Stok", group: "dsi", numeric: true },
     { key: "dsi_hari", label: "Hari", group: "dsi", numeric: true },
-    { key: "saran_order", label: "Saran Order", numeric: true, editable: true },
+    {
+        key: "saran_order",
+        label: "Saran Order",
+        numeric: true,
+        editable: true,
+        wrapHeader: true,
+        headerLines: ["Saran", "Order"],
+    },
+    {
+        key: "estimasi_dsi",
+        label: "Estimasi DSI",
+        numeric: true,
+        wrapHeader: true,
+        headerLines: ["Estimasi", "DSI"],
+    },
+    { key: "kodesupp", label: "KODESUPP" },
+    { key: "supplier", label: "SUPPLIER" },
 ];
 
 const columnGroups = [
@@ -54,13 +70,51 @@ const exporting = ref(false);
 const numberFormatter = new Intl.NumberFormat("id-ID", {
     maximumFractionDigits: 2,
 });
+const dsiFormatter = new Intl.NumberFormat("id-ID", {
+    maximumFractionDigits: 1,
+});
 const collator = new Intl.Collator("id-ID", {
     numeric: true,
     sensitivity: "base",
 });
 
+const estimatedDsi = (row) => {
+    const averageQty = Number(row.avgqty_3m);
+    const saranOrder = Number(row.saran_order);
+    const stock = Number(row.stockctn ?? 0);
+    const poout = Number(row.poout ?? 0);
+
+    if (
+        row.avgqty_3m === null ||
+        row.avgqty_3m === undefined ||
+        row.avgqty_3m === "" ||
+        row.saran_order === null ||
+        row.saran_order === undefined ||
+        row.saran_order === "" ||
+        !Number.isFinite(averageQty) ||
+        averageQty <= 0 ||
+        !Number.isFinite(saranOrder) ||
+        !Number.isFinite(stock) ||
+        !Number.isFinite(poout)
+    ) {
+        return null;
+    }
+
+    return (stock + poout + saranOrder) / averageQty;
+};
+const columnValue = (row, column) =>
+    column.key === "estimasi_dsi" ? estimatedDsi(row) : row[column.key];
+const formatEstimatedDsi = (row) => {
+    const value = estimatedDsi(row);
+
+    return value === null ? "—" : `${dsiFormatter.format(value)} hari`;
+};
+
 const visibleColumns = computed(() =>
     columns.filter((column) => visibleColumnKeys.value.includes(column.key)),
+);
+const visibleGroupedColumns = computed(() =>
+    visibleColumns.value.filter((column) => column.group !== undefined),
 );
 const headerBlocks = computed(() => {
     const blocks = [];
@@ -87,6 +141,33 @@ const headerBlocks = computed(() => {
 
     return blocks;
 });
+const groupNeonClasses = {
+    avgqty:
+        "border-lime-400 text-lime-200 shadow-[inset_0_0_8px_rgba(163,230,53,0.16)]",
+    avgmm:
+        "border-yellow-300 text-yellow-100 shadow-[inset_0_0_8px_rgba(250,204,21,0.16)]",
+    dsi: "border-fuchsia-400 text-fuchsia-200 shadow-[inset_0_0_8px_rgba(232,121,249,0.16)]",
+};
+const groupHeadingClass = (group) =>
+    `border-l-2 border-r-2 border-t-2 ${groupNeonClasses[group]}`;
+const groupSubheadingClass = (column, index) => {
+    const previousColumn = visibleGroupedColumns.value[index - 1];
+    const nextColumn = visibleGroupedColumns.value[index + 1];
+    const classes = [
+        "border-b-2",
+        groupNeonClasses[column.group],
+    ];
+
+    if (previousColumn?.group !== column.group) {
+        classes.push("border-l-2");
+    }
+
+    if (nextColumn?.group !== column.group) {
+        classes.push("border-r-2");
+    }
+
+    return classes.join(" ");
+};
 
 const filteredRows = computed(() => {
     const searchTerm = search.value.trim().toLocaleLowerCase("id-ID");
@@ -94,7 +175,11 @@ const filteredRows = computed(() => {
         searchTerm === ""
             ? true
             : visibleColumns.value.some((column) =>
-                  String(row[column.key] ?? "")
+                  String(
+                      column.key === "estimasi_dsi"
+                          ? formatEstimatedDsi(row)
+                          : row[column.key] ?? "",
+                  )
                       .toLocaleLowerCase("id-ID")
                       .includes(searchTerm),
               ),
@@ -105,8 +190,8 @@ const filteredRows = computed(() => {
         .map((row, index) => ({ row, index }))
         .sort((left, right) => {
             const column = columns.find(({ key }) => key === sortKey.value);
-            const leftValue = left.row[sortKey.value];
-            const rightValue = right.row[sortKey.value];
+            const leftValue = columnValue(left.row, column);
+            const rightValue = columnValue(right.row, column);
             let comparison = 0;
 
             if (leftValue === null || leftValue === undefined) {
@@ -126,6 +211,9 @@ const filteredRows = computed(() => {
         .map(({ row }) => row);
 });
 
+const positiveSuggestionRows = computed(() =>
+    filteredRows.value.filter((row) => Number(row.saran_order) > 0),
+);
 const canExport = computed(
     () =>
         !exporting.value &&
@@ -214,6 +302,89 @@ const formatValue = (value, column) => {
     return column.numeric ? numberFormatter.format(Number(value)) : value;
 };
 
+const downloadCsv = (filename, values) => {
+    const blob = new Blob(
+        [`${values.map((row) => row.join(",")).join("\r\n")}\r\n`],
+        { type: "text/csv;charset=utf-8" },
+    );
+    const fileUrl = URL.createObjectURL(blob);
+    const downloadLink = document.createElement("a");
+    downloadLink.href = fileUrl;
+    downloadLink.download = filename;
+    document.body.appendChild(downloadLink);
+    downloadLink.click();
+    downloadLink.remove();
+    window.setTimeout(() => URL.revokeObjectURL(fileUrl), 1000);
+};
+
+const exportUploadPluIas = () => {
+    const rows = positiveSuggestionRows.value;
+
+    if (rows.length === 0) {
+        exportMessage.value = "Tidak ada Saran Order lebih dari 0 untuk diunduh.";
+
+        return;
+    }
+
+    if (
+        rows.some(
+            (row) =>
+                !String(row.plu ?? "").trim() ||
+                !Number.isInteger(Number(row.saran_order)) ||
+                Number(row.saran_order) > 999999999,
+        )
+    ) {
+        exportMessage.value = "PLU atau Saran Order tidak valid untuk format Upload PLU IAS.";
+
+        return;
+    }
+
+    downloadCsv("upload-plu-ias.csv", [
+        ["PLU"],
+        ...rows.map((row) => [`#${String(row.plu).trim()}`]),
+    ]);
+    exportMessage.value = `${rows.length} PLU berhasil diunduh untuk Upload PLU IAS.`;
+};
+
+const exportUploadCsvDraft = () => {
+    const rows = positiveSuggestionRows.value;
+
+    if (rows.length === 0) {
+        exportMessage.value = "Tidak ada Saran Order lebih dari 0 untuk diunduh.";
+
+        return;
+    }
+
+    const invalidRow = rows.find((row) => {
+        const orderQuantity = Number(row.saran_order);
+        const cartonFraction = Number(row.frac);
+
+        return (
+            !String(row.plu ?? "").trim() ||
+            !Number.isInteger(orderQuantity) ||
+            orderQuantity > 999999999 ||
+            !Number.isInteger(cartonFraction) ||
+            cartonFraction <= 0 ||
+            !Number.isSafeInteger(orderQuantity * cartonFraction)
+        );
+    });
+
+    if (invalidRow) {
+        exportMessage.value = `Saran Order atau Frac tidak valid untuk PLU ${invalidRow.plu}; Draft CSV tidak dibuat.`;
+
+        return;
+    }
+
+    downloadCsv("upload-csv-draft.csv", [
+        ["PLU", "QTY_IN_PCS"],
+        ...rows.map((row) => [
+            `#${String(row.plu).trim()}`,
+            String(Number(row.saran_order) * Number(row.frac)),
+        ]),
+    ]);
+    exportMessage.value = `${rows.length} baris berhasil diunduh untuk Upload CSV Draft.`;
+};
+
 const copyRows = async () => {
     const topHeadings = [];
     const subHeadings = [];
@@ -233,7 +404,11 @@ const copyRows = async () => {
         topHeadings,
         subHeadings,
         ...filteredRows.value.map((row) =>
-            visibleColumns.value.map((column) => row[column.key] ?? ""),
+            visibleColumns.value.map((column) =>
+                column.key === "estimasi_dsi"
+                    ? formatEstimatedDsi(row)
+                    : row[column.key] ?? "",
+            ),
         ),
     ];
     const text = values.map((value) => value.join("\t")).join("\n");
@@ -319,7 +494,7 @@ const exportRows = async () => {
                 <div
                     class="flex flex-wrap items-center justify-between gap-3"
                 >
-                    <div class="flex min-w-0 flex-1 items-center gap-2">
+                    <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
                         <label class="sr-only" for="monitoring-pb-search">
                             Cari tabel monitoring PB
                         </label>
@@ -328,7 +503,7 @@ const exportRows = async () => {
                             v-model="search"
                             type="search"
                             placeholder="Cari di seluruh kolom..."
-                            class="min-w-0 flex-1 rounded-lg border-gray-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+                            class="w-full min-w-0 rounded-lg border-gray-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500 dark:border-gray-700 dark:bg-gray-800 dark:text-white sm:w-48 sm:flex-none"
                         />
                         <button
                             type="button"
@@ -404,7 +579,7 @@ const exportRows = async () => {
                         </div>
                     </div>
 
-                    <div class="flex shrink-0 items-center gap-2">
+                    <div class="flex shrink-0 flex-wrap items-center gap-2">
                         <span class="text-xs font-medium text-gray-500 dark:text-gray-400">
                             Ukuran tulisan
                         </span>
@@ -425,6 +600,22 @@ const exportRows = async () => {
                             @click="tableFontSize = Math.min(16, tableFontSize + 1)"
                         >
                             A+
+                        </button>
+                        <button
+                            type="button"
+                            :disabled="positiveSuggestionRows.length === 0"
+                            class="rounded-lg bg-sky-700 px-3 py-2 text-sm font-semibold text-white transition hover:bg-sky-800 disabled:cursor-not-allowed disabled:opacity-50"
+                            @click="exportUploadPluIas"
+                        >
+                            Upload PLU IAS
+                        </button>
+                        <button
+                            type="button"
+                            :disabled="positiveSuggestionRows.length === 0"
+                            class="rounded-lg bg-violet-700 px-3 py-2 text-sm font-semibold text-white transition hover:bg-violet-800 disabled:cursor-not-allowed disabled:opacity-50"
+                            @click="exportUploadCsvDraft"
+                        >
+                            Upload CSV Draft
                         </button>
                         <button
                             type="button"
@@ -482,16 +673,40 @@ const exportRows = async () => {
                                         :aria-sort="sortAriaValue(block.column)"
                                         rowspan="2"
                                         scope="col"
-                                        class="whitespace-nowrap border-b border-gray-300 bg-cyan-100 px-2 py-2 font-semibold dark:border-gray-600 dark:bg-slate-800"
+                                        class="border-b border-gray-300 bg-cyan-100 px-2 py-2 font-semibold dark:border-gray-600 dark:bg-slate-800"
+                                        :class="
+                                            block.column.wrapHeader
+                                                ? 'w-20 min-w-20 max-w-20 whitespace-normal'
+                                                : 'whitespace-nowrap'
+                                        "
                                     >
                                         <button
                                             type="button"
                                             class="flex w-full items-center gap-1 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                                            :class="block.column.wrapHeader ? 'items-start' : ''"
                                             :aria-label="`Urutkan ${block.column.label}, saat ini ${sortAriaValue(block.column)}`"
                                             @click="changeSort(block.column)"
                                         >
-                                            {{ block.column.label }}
-                                            <span aria-hidden="true">
+                                            <span
+                                                :class="
+                                                    block.column.wrapHeader
+                                                        ? 'flex min-w-0 flex-col whitespace-normal leading-tight'
+                                                        : 'whitespace-nowrap'
+                                                "
+                                            >
+                                                <template v-if="block.column.headerLines">
+                                                    <span
+                                                        v-for="line in block.column.headerLines"
+                                                        :key="line"
+                                                    >
+                                                        {{ line }}
+                                                    </span>
+                                                </template>
+                                                <template v-else>
+                                                    {{ block.column.label }}
+                                                </template>
+                                            </span>
+                                            <span aria-hidden="true" class="shrink-0">
                                                 {{
                                                     sortKey === block.column.key
                                                         ? sortDirection === "ascending"
@@ -507,6 +722,7 @@ const exportRows = async () => {
                                         :colspan="block.columns.length"
                                         scope="colgroup"
                                         class="whitespace-nowrap border-b border-gray-300 bg-cyan-100 px-2 py-1 text-center font-semibold dark:border-gray-600 dark:bg-slate-800"
+                                        :class="groupHeadingClass(block.group)"
                                     >
                                         {{ block.label }}
                                     </th>
@@ -514,11 +730,12 @@ const exportRows = async () => {
                             </tr>
                             <tr>
                                 <th
-                                    v-for="column in visibleColumns.filter((item) => item.group !== undefined)"
+                                    v-for="(column, index) in visibleGroupedColumns"
                                     :key="column.key"
                                     scope="col"
                                     :aria-sort="sortAriaValue(column)"
                                     class="whitespace-nowrap border-b border-gray-300 bg-cyan-100 px-2 py-1 font-semibold dark:border-gray-600 dark:bg-slate-800"
+                                    :class="groupSubheadingClass(column, index)"
                                 >
                                     <button
                                         type="button"
@@ -549,11 +766,13 @@ const exportRows = async () => {
                                 <td
                                     v-for="column in visibleColumns"
                                     :key="column.key"
-                                    class="whitespace-nowrap border-b border-gray-100 px-2 py-1.5 dark:border-gray-700"
+                                    class="border-b border-gray-100 px-2 py-1.5 dark:border-gray-700"
                                     :class="
-                                        column.editable
-                                            ? 'bg-amber-50 dark:bg-amber-950/40'
-                                            : ''
+                                        column.key === 'estimasi_dsi'
+                                            ? 'max-w-28 whitespace-normal break-words text-center font-semibold text-lime-500 dark:text-lime-300'
+                                            : column.editable
+                                              ? 'whitespace-nowrap bg-amber-50 dark:bg-amber-950/40'
+                                              : 'whitespace-nowrap'
                                     "
                                 >
                                     <input
@@ -567,6 +786,12 @@ const exportRows = async () => {
                                         :aria-label="`Saran order PLU ${row.plu}`"
                                         class="w-24 rounded border-gray-300 bg-white px-1.5 py-1 text-right text-inherit shadow-sm focus:border-indigo-500 focus:ring-indigo-500 dark:border-gray-600 dark:bg-gray-800"
                                     />
+                                    <span
+                                        v-else-if="column.key === 'estimasi_dsi'"
+                                        :aria-label="`Estimasi DSI PLU ${row.plu}: ${formatEstimatedDsi(row)}`"
+                                    >
+                                        {{ formatEstimatedDsi(row) }}
+                                    </span>
                                     <span v-else>
                                         {{ formatValue(row[column.key], column) }}
                                     </span>

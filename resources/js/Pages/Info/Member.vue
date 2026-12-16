@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onUnmounted, ref, watch } from "vue";
 import { Head, router, usePage } from "@inertiajs/vue3";
+import LineChart from "@/Components/LineChart.vue";
 import Modal from "@/Components/Modal.vue";
 import MemberDataTable from "@/Components/MemberDataTable.vue";
 import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout.vue";
@@ -151,94 +152,115 @@ const formatChartMoney = (value) =>
         notation: "compact",
         maximumFractionDigits: 1,
     }).format(Number(value) || 0);
-const memberSalesChart = computed(() => {
+const memberSalesChartData = computed(() => {
     const rows = popupData.value?.sales ?? [];
-    const width = 960;
-    const height = 370;
-    const plotLeft = 82;
-    const plotRight = 870;
-    const plotTop = 55;
-    const plotBottom = 300;
-    const plotHeight = plotBottom - plotTop;
-    const domainFor = (values) => {
-        const minimum = Math.min(0, ...values);
-        const maximum = Math.max(0, ...values);
-        const padding = Math.max(1, (maximum - minimum) * 0.1);
-
-        return {
-            minimum: minimum < 0 ? minimum - padding : 0,
-            maximum: maximum > 0 ? maximum + padding : 1,
-        };
-    };
-    const salesDomain = domainFor(rows.map((row) => Number(row.sales) || 0));
-    const marginDomain = domainFor(rows.map((row) => Number(row.margin) || 0));
-    const yFor = (value, domain) =>
-        plotBottom -
-        ((Number(value) - domain.minimum) /
-            (domain.maximum - domain.minimum)) *
-            plotHeight;
-    const points = rows.map((row, index) => {
-        const x =
-            rows.length === 1
-                ? (plotLeft + plotRight) / 2
-                : plotLeft + (index * (plotRight - plotLeft)) / (rows.length - 1);
-
-        return {
-            month: row.month,
-            x,
-            sales: {
-                x,
-                y: yFor(Number(row.sales) || 0, salesDomain),
-                value: Number(row.sales) || 0,
-            },
-            margin: {
-                x,
-                y: yFor(Number(row.margin) || 0, marginDomain),
-                value: Number(row.margin) || 0,
-            },
-        };
-    });
-    const pathFor = (series) =>
-        points
-            .map(
-                (point, index) =>
-                    `${index === 0 ? "M" : "L"} ${point[series].x} ${point[series].y}`,
-            )
-            .join(" ");
-    const salesPath = pathFor("sales");
-    const firstPoint = points[0];
-    const lastPoint = points[points.length - 1];
-    const salesBaseline = yFor(0, salesDomain);
-    const gridLines = Array.from({ length: 5 }, (_, index) => {
-        const fraction = index / 4;
-        const valueAt = (domain) =>
-            domain.minimum +
-            (domain.maximum - domain.minimum) * (1 - fraction);
-
-        return {
-            y: plotTop + plotHeight * fraction,
-            sales: formatChartMoney(valueAt(salesDomain)),
-            margin: formatChartMoney(valueAt(marginDomain)),
-        };
-    });
+    const isSalesVisible = visibleSalesSeries.value.sales;
+    const isMarginVisible = visibleSalesSeries.value.margin;
 
     return {
-        width,
-        height,
-        plotLeft,
-        plotRight,
-        plotTop,
-        plotBottom,
-        gridLines,
-        points,
-        salesPath,
-        salesBaseline,
-        marginPath: pathFor("margin"),
-        salesAreaPath: firstPoint
-            ? `${salesPath} L ${lastPoint.sales.x} ${salesBaseline} L ${firstPoint.sales.x} ${salesBaseline} Z`
-            : "",
+        labels: rows.map((row) => row.month),
+        datasets: [
+            {
+                label: "Sales",
+                data: rows.map((row) =>
+                    isSalesVisible ? Number(row.sales) || 0 : null,
+                ),
+                yAxisID: "sales",
+                borderColor: "#4ade80",
+                backgroundColor: "rgba(74, 222, 128, 0.12)",
+                pointBackgroundColor: "#4ade80",
+                pointBorderColor: "#111827",
+                pointBorderWidth: 2,
+                pointRadius: 4,
+                pointHoverRadius: 6,
+                borderWidth: 3,
+                tension: 0.3,
+                fill: true,
+                valueLabelFormatter: formatChartMoney,
+                valueLabelOffset: -16,
+            },
+            {
+                label: "Margin",
+                data: rows.map((row) =>
+                    isMarginVisible ? Number(row.margin) || 0 : null,
+                ),
+                yAxisID: "margin",
+                borderColor: "#fbbf24",
+                backgroundColor: "#fbbf24",
+                pointBackgroundColor: "#fbbf24",
+                pointBorderColor: "#111827",
+                pointBorderWidth: 2,
+                pointRadius: 4,
+                pointHoverRadius: 6,
+                borderWidth: 3,
+                tension: 0.3,
+                valueLabelFormatter: formatChartMoney,
+                valueLabelOffset: 16,
+            },
+        ],
     };
 });
+const memberSalesChartOptions = computed(() => ({
+    responsive: true,
+    maintainAspectRatio: false,
+    interaction: {
+        mode: "index",
+        intersect: false,
+    },
+    plugins: {
+        legend: {
+            display: false,
+        },
+        tooltip: {
+            filter: (item) => item.parsed.y !== null,
+            callbacks: {
+                label: (item) =>
+                    `${item.dataset.label}: ${formatChartMoney(item.parsed.y)}`,
+            },
+        },
+    },
+    scales: {
+        x: {
+            ticks: {
+                color: "#d1d5db",
+                maxRotation: 0,
+            },
+            grid: {
+                display: false,
+            },
+        },
+        sales: {
+            type: "linear",
+            position: "left",
+            display: visibleSalesSeries.value.sales,
+            beginAtZero: true,
+            ticks: {
+                color: "#4ade80",
+                callback: formatChartMoney,
+            },
+            grid: {
+                color: "#374151",
+                borderDash: [3, 5],
+            },
+        },
+        margin: {
+            type: "linear",
+            position: "right",
+            display: visibleSalesSeries.value.margin,
+            beginAtZero: true,
+            ticks: {
+                color: "#fbbf24",
+                callback: formatChartMoney,
+            },
+            grid: {
+                drawOnChartArea: false,
+            },
+        },
+    },
+    animation: {
+        duration: 500,
+    },
+}));
 const hasSalesData = computed(() =>
     (popupData.value?.sales ?? []).some(
         (row) => (Number(row.sales) || 0) !== 0 || (Number(row.margin) || 0) !== 0,
@@ -1080,142 +1102,17 @@ onUnmounted(() => {
                                     </button>
                                 </div>
                             </div>
-                            <svg
-                                :viewBox="`0 0 ${memberSalesChart.width} ${memberSalesChart.height}`"
-                                class="block h-auto w-full"
-                                role="img"
-                                aria-label="Grafik sales dan margin member per bulan"
-                            >
-                                <title>
-                                    Grafik sales dan margin member
-                                </title>
-                                <defs>
-                                    <linearGradient
-                                        id="member-sales-area-gradient"
-                                        x1="0"
-                                        y1="0"
-                                        x2="0"
-                                        y2="1"
-                                    >
-                                        <stop
-                                            offset="0%"
-                                            stop-color="#22c55e"
-                                            stop-opacity="0.32"
-                                        />
-                                        <stop
-                                            offset="100%"
-                                            stop-color="#22c55e"
-                                            stop-opacity="0.02"
-                                        />
-                                    </linearGradient>
-                                </defs>
-                                <g
-                                    v-for="(line, index) in memberSalesChart.gridLines"
-                                    :key="`member-sales-grid-${index}`"
+                            <div class="overflow-x-auto">
+                                <div
+                                    class="h-[300px] min-w-[900px] sm:h-[340px] lg:min-w-0"
                                 >
-                                    <line
-                                        :x1="memberSalesChart.plotLeft"
-                                        :x2="memberSalesChart.plotRight"
-                                        :y1="line.y"
-                                        :y2="line.y"
-                                        stroke="#374151"
-                                        stroke-dasharray="3 5"
+                                    <LineChart
+                                        :data="memberSalesChartData"
+                                        :options="memberSalesChartOptions"
+                                        aria-label="Grafik sales dan margin member per bulan"
                                     />
-                                    <text
-                                        v-if="visibleSalesSeries.sales"
-                                        :x="memberSalesChart.plotLeft - 8"
-                                        :y="line.y + 4"
-                                        fill="#4ade80"
-                                        text-anchor="end"
-                                        font-size="10"
-                                    >
-                                        {{ line.sales }}
-                                    </text>
-                                    <text
-                                        v-if="visibleSalesSeries.margin"
-                                        :x="memberSalesChart.plotRight + 8"
-                                        :y="line.y + 4"
-                                        fill="#fbbf24"
-                                        text-anchor="start"
-                                        font-size="9"
-                                    >
-                                        {{ line.margin }}
-                                    </text>
-                                </g>
-                                <path
-                                    v-if="visibleSalesSeries.sales"
-                                    :d="memberSalesChart.salesAreaPath"
-                                    fill="url(#member-sales-area-gradient)"
-                                />
-                                <path
-                                    v-if="visibleSalesSeries.sales"
-                                    :d="memberSalesChart.salesPath"
-                                    fill="none"
-                                    stroke="#4ade80"
-                                    stroke-width="3"
-                                    stroke-linecap="round"
-                                    stroke-linejoin="round"
-                                />
-                                <path
-                                    v-if="visibleSalesSeries.margin"
-                                    :d="memberSalesChart.marginPath"
-                                    fill="none"
-                                    stroke="#fbbf24"
-                                    stroke-width="3"
-                                    stroke-linecap="round"
-                                    stroke-linejoin="round"
-                                />
-                                <g
-                                    v-for="point in memberSalesChart.points"
-                                    :key="point.month"
-                                >
-                                    <circle
-                                        v-if="visibleSalesSeries.sales"
-                                        :cx="point.sales.x"
-                                        :cy="point.sales.y"
-                                        r="4"
-                                        fill="#4ade80"
-                                        stroke="#111827"
-                                        stroke-width="2"
-                                    >
-                                        <title>
-                                            {{ point.month }} · Sales:
-                                            {{
-                                                point.sales.value.toLocaleString(
-                                                    "id-ID",
-                                                )
-                                            }}
-                                        </title>
-                                    </circle>
-                                    <circle
-                                        v-if="visibleSalesSeries.margin"
-                                        :cx="point.margin.x"
-                                        :cy="point.margin.y"
-                                        r="4"
-                                        fill="#fbbf24"
-                                        stroke="#111827"
-                                        stroke-width="2"
-                                    >
-                                        <title>
-                                            {{ point.month }} · Margin:
-                                            {{
-                                                point.margin.value.toLocaleString(
-                                                    "id-ID",
-                                                )
-                                            }}
-                                        </title>
-                                    </circle>
-                                    <text
-                                        :x="point.x"
-                                        :y="memberSalesChart.height - 18"
-                                        fill="#d1d5db"
-                                        text-anchor="middle"
-                                        font-size="10"
-                                    >
-                                        {{ point.month }}
-                                    </text>
-                                </g>
-                            </svg>
+                                </div>
+                            </div>
                         </section>
                         <p
                             v-else

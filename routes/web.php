@@ -8,13 +8,17 @@ use App\Http\Controllers\MonitoringPbController;
 use App\Http\Controllers\PbActionController;
 use App\Http\Controllers\PbAllController;
 use App\Http\Controllers\PbItemController;
+use App\Http\Controllers\PerformanceReportController;
+use App\Http\Controllers\PerformanceReviewController;
 use App\Http\Controllers\PluInfoController;
+use App\Http\Controllers\PrasonasReportController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PromotionCheckController;
 use App\Http\Controllers\PurchaseOrderReportController;
 use App\Http\Controllers\SalesExportController;
 use App\Http\Controllers\SlReportController;
 use App\Http\Controllers\SoIcController;
+use App\Http\Controllers\SonasReportController;
 use App\Http\Middleware\EnsurePbWriteIp;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -57,6 +61,12 @@ Route::middleware('auth')->group(function () {
         ->where('supplier', '[A-Za-z0-9_-]{1,10}')
         ->name('logistics.receiving.supplier-returns');
     Route::get('/sl/picker', [SlReportController::class, 'picker'])->name('sl.picker');
+    Route::get('/performa/picking', [PerformanceReportController::class, 'picking'])
+        ->name('performance.picking');
+    Route::get('/performa/packing', [PerformanceReportController::class, 'packing'])
+        ->name('performance.packing');
+    Route::get('/performa/review', [PerformanceReviewController::class, 'index'])
+        ->name('performance.review');
     Route::get('/sl/picker/details', [SlReportController::class, 'pickerDetails'])
         ->name('sl.picker.details');
     Route::get('/sl/picking', [SlReportController::class, 'picking'])->name('sl.picking');
@@ -71,6 +81,14 @@ Route::middleware('auth')->group(function () {
         Route::get('/laporan', [SoIcController::class, 'report'])->name('report');
         Route::get('/rekap', [SoIcController::class, 'recap'])->name('recap');
     });
+    Route::get('/so/prasonas/{report}', [PrasonasReportController::class, 'index'])
+        ->where('report', '[a-z0-9-]+')
+        ->name('so.prasonas.report');
+    Route::get('/so/sonas/lokasi-print', [SonasReportController::class, 'locationPrint'])
+        ->name('so.sonas.location-print');
+    Route::get('/so/sonas/{report}', [SonasReportController::class, 'index'])
+        ->whereIn('report', ['live-lhso', 'live-manual-so', 'rekap-lhso-plu', 'rekap-lhso-lokasi'])
+        ->name('so.sonas.report');
     Route::get('/pb/all', [PbAllController::class, 'index'])->name('pb.all');
     Route::get('/pb/all/export', [PbAllController::class, 'export'])->name('pb.all.export');
     Route::get('/monitoring/pb', [MonitoringPbController::class, 'index'])

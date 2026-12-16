@@ -144,7 +144,7 @@ const itemHref = computed(() => {
                 :class="
                     mode === 'desktop'
                         ? [
-                              'rounded-2xl border border-gray-100 bg-white p-2 shadow-xl shadow-gray-900/10 ring-1 ring-gray-900/5',
+                              'max-h-[calc(100dvh-6rem)] overflow-y-auto overscroll-contain rounded-2xl border border-gray-100 bg-white p-2 shadow-xl shadow-gray-900/10 ring-1 ring-gray-900/5',
                               isMaroonAccent ? 'soic-nav-panel' : '',
                           ]
                         : 'space-y-1'

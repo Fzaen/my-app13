@@ -40,7 +40,25 @@ class MonitoringPbTest extends TestCase
         $this->assertStringContainsString('from raw_calc', $sql);
         $this->assertStringContainsString('as poout', $sql);
         $this->assertStringContainsString('stockctn_raw + poout_raw', $sql);
+        $this->assertStringContainsString("coalesce(tp.prd_kodetag, 'b') not in ('h', 'a', 'n', 'o', 'x')", $sql);
+        $this->assertStringContainsString('as avgqty_cm', $sql);
+        $this->assertStringContainsString('as avgmm_cm', $sql);
+        $this->assertStringContainsString('as dsi_cm', $sql);
+        $this->assertStringNotContainsString('as avgqty_1m', $sql);
+        $this->assertStringContainsString(
+            "tj.trjd_transactiondate >= (date_trunc('month', current_date) - interval '12 months')",
+            $sql,
+        );
+        $this->assertStringContainsString(
+            "tj.trjd_transactiondate < (date_trunc('month', current_date) + interval '1 month')",
+            $sql,
+        );
+        $this->assertStringContainsString("where hgb_tipe = '2'", $sql);
+        $this->assertStringContainsString('hgb_kodesupplier as kodesupp', $sql);
+        $this->assertStringContainsString('sup_namasupplier as supplier', $sql);
         $this->assertStringContainsString('as saran_order', $sql);
+        $this->assertStringContainsString('kodesupp', $sql);
+        $this->assertStringContainsString('supplier', $sql);
     }
 
     public function test_monitoring_pb_export_rejects_negative_order_quantities(): void
@@ -66,20 +84,21 @@ class MonitoringPbTest extends TestCase
                 ->post(route('monitoring.pb.export'), [
                     'plu_order' => [],
                     'saran_order' => [],
-                    'columns' => ['plu'],
+                    'columns' => PbMonitoringExport::columnKeys(),
                 ])
                 ->assertOk();
         });
 
         Excel::assertDownloaded(
             'monitoring-pb.xlsx',
-            fn (PbMonitoringExport $export): bool => $export->headings()[0][0] === 'PLU',
+            fn (PbMonitoringExport $export): bool => array_slice($export->headings()[0], -2)
+                === ['KODESUPP', 'SUPPLIER'],
         );
     }
 
     public function test_monitoring_pb_excel_export_has_merged_group_headers_and_selected_columns(): void
     {
-        $columns = ['namadept', 'plu', 'avgqty_6m', 'avgqty_1m', 'avgmm_6m', 'dsi_6m', 'saran_order'];
+        $columns = ['namadept', 'plu', 'avgqty_6m', 'avgqty_cm', 'avgmm_6m', 'dsi_6m', 'saran_order'];
         $row = (object) array_fill_keys(PbMonitoringExport::columnKeys(), 1);
         $row->plu = '1234560';
         $row->namadept = 'GROCERY';
@@ -93,7 +112,7 @@ class MonitoringPbTest extends TestCase
             $sheet = IOFactory::load($tempPath)->getActiveSheet();
 
             $this->assertSame('Avg Qty', $sheet->getCell('C1')->getValue());
-            $this->assertSame('1M', $sheet->getCell('D2')->getValue());
+            $this->assertSame('CM', $sheet->getCell('D2')->getValue());
             $this->assertSame('GROCERY', $sheet->getCell('A3')->getValue());
             $this->assertSame('1234560', $sheet->getCell('B3')->getValue());
             $this->assertSame('G', $sheet->getHighestColumn());

@@ -38,12 +38,12 @@ class PbMonitoring extends Model
             FROM tbtr_jualdetail tj
             JOIN tbmaster_prodmast tp ON tp.prd_prdcd = tj.trjd_prdcd
             WHERE tj.trjd_transactiondate >= (DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '12 months')
-              AND tj.trjd_transactiondate < DATE_TRUNC('month', CURRENT_DATE)
+              AND tj.trjd_transactiondate < (DATE_TRUNC('month', CURRENT_DATE) + INTERVAL '1 month')
         ),
         sales_plu (
             plu_grp,
-            avgqty_1month,
-            avgmm_1month,
+            avgqty_cm,
+            avgmm_cm,
             avgqty_3month,
             avgmm_3month,
             avgqty_6month,
@@ -51,18 +51,48 @@ class PbMonitoring extends Model
         ) AS (
             SELECT
                 plu_grp,
-                SUM(qty_item) FILTER (WHERE tgl_trx >= (DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '1 months')::DATE)
-                    / NULLIF(COUNT(DISTINCT tgl_trx) FILTER (WHERE tgl_trx >= (DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '1 months')::DATE), 0),
-                COUNT(DISTINCT member_bln) FILTER (WHERE tgl_trx >= (DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '1 months')::DATE)::NUMERIC
-                    / NULLIF(COUNT(DISTINCT tgl_trx) FILTER (WHERE tgl_trx >= (DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '1 months')::DATE), 0),
-                SUM(qty_item) FILTER (WHERE tgl_trx >= (DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '3 months')::DATE)
-                    / NULLIF(COUNT(DISTINCT tgl_trx) FILTER (WHERE tgl_trx >= (DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '3 months')::DATE), 0),
-                COUNT(DISTINCT member_bln) FILTER (WHERE tgl_trx >= (DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '3 months')::DATE)::NUMERIC
-                    / NULLIF(COUNT(DISTINCT tgl_trx) FILTER (WHERE tgl_trx >= (DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '3 months')::DATE), 0),
-                SUM(qty_item) FILTER (WHERE tgl_trx >= (DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '6 months')::DATE)
-                    / NULLIF(COUNT(DISTINCT tgl_trx) FILTER (WHERE tgl_trx >= (DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '6 months')::DATE), 0),
-                COUNT(DISTINCT member_bln) FILTER (WHERE tgl_trx >= (DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '6 months')::DATE)::NUMERIC
-                    / NULLIF(COUNT(DISTINCT tgl_trx) FILTER (WHERE tgl_trx >= (DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '6 months')::DATE), 0)
+                SUM(qty_item) FILTER (
+                    WHERE tgl_trx >= DATE_TRUNC('month', CURRENT_DATE)::DATE
+                      AND tgl_trx < (DATE_TRUNC('month', CURRENT_DATE) + INTERVAL '1 month')::DATE
+                ) / NULLIF(COUNT(DISTINCT tgl_trx) FILTER (
+                    WHERE tgl_trx >= DATE_TRUNC('month', CURRENT_DATE)::DATE
+                      AND tgl_trx < (DATE_TRUNC('month', CURRENT_DATE) + INTERVAL '1 month')::DATE
+                ), 0),
+                COUNT(DISTINCT member_bln) FILTER (
+                    WHERE tgl_trx >= DATE_TRUNC('month', CURRENT_DATE)::DATE
+                      AND tgl_trx < (DATE_TRUNC('month', CURRENT_DATE) + INTERVAL '1 month')::DATE
+                )::NUMERIC / NULLIF(COUNT(DISTINCT tgl_trx) FILTER (
+                    WHERE tgl_trx >= DATE_TRUNC('month', CURRENT_DATE)::DATE
+                      AND tgl_trx < (DATE_TRUNC('month', CURRENT_DATE) + INTERVAL '1 month')::DATE
+                ), 0),
+                SUM(qty_item) FILTER (
+                    WHERE tgl_trx >= (DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '3 months')::DATE
+                      AND tgl_trx < (DATE_TRUNC('month', CURRENT_DATE) + INTERVAL '1 month')::DATE
+                ) / NULLIF(COUNT(DISTINCT tgl_trx) FILTER (
+                    WHERE tgl_trx >= (DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '3 months')::DATE
+                      AND tgl_trx < (DATE_TRUNC('month', CURRENT_DATE) + INTERVAL '1 month')::DATE
+                ), 0),
+                COUNT(DISTINCT member_bln) FILTER (
+                    WHERE tgl_trx >= (DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '3 months')::DATE
+                      AND tgl_trx < (DATE_TRUNC('month', CURRENT_DATE) + INTERVAL '1 month')::DATE
+                )::NUMERIC / NULLIF(COUNT(DISTINCT tgl_trx) FILTER (
+                    WHERE tgl_trx >= (DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '3 months')::DATE
+                      AND tgl_trx < (DATE_TRUNC('month', CURRENT_DATE) + INTERVAL '1 month')::DATE
+                ), 0),
+                SUM(qty_item) FILTER (
+                    WHERE tgl_trx >= (DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '6 months')::DATE
+                      AND tgl_trx < (DATE_TRUNC('month', CURRENT_DATE) + INTERVAL '1 month')::DATE
+                ) / NULLIF(COUNT(DISTINCT tgl_trx) FILTER (
+                    WHERE tgl_trx >= (DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '6 months')::DATE
+                      AND tgl_trx < (DATE_TRUNC('month', CURRENT_DATE) + INTERVAL '1 month')::DATE
+                ), 0),
+                COUNT(DISTINCT member_bln) FILTER (
+                    WHERE tgl_trx >= (DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '6 months')::DATE
+                      AND tgl_trx < (DATE_TRUNC('month', CURRENT_DATE) + INTERVAL '1 month')::DATE
+                )::NUMERIC / NULLIF(COUNT(DISTINCT tgl_trx) FILTER (
+                    WHERE tgl_trx >= (DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '6 months')::DATE
+                      AND tgl_trx < (DATE_TRUNC('month', CURRENT_DATE) + INTERVAL '1 month')::DATE
+                ), 0)
             FROM sales_base
             GROUP BY plu_grp
         ),
@@ -108,17 +138,29 @@ class PbMonitoring extends Model
                 COALESCE(po.poout, 0)::NUMERIC / NULLIF(tp.prd_frac, 0) AS poout_raw,
                 sp.avgqty_6month / NULLIF(tp.prd_frac, 0) AS avgqty_6month_raw,
                 sp.avgqty_3month / NULLIF(tp.prd_frac, 0) AS avgqty_3month_raw,
-                sp.avgqty_1month / NULLIF(tp.prd_frac, 0) AS avgqty_1month_raw,
+                sp.avgqty_cm / NULLIF(tp.prd_frac, 0) AS avgqty_cm_raw,
                 sp.avgmm_6month AS avgmm_6month_raw,
                 sp.avgmm_3month AS avgmm_3month_raw,
-                sp.avgmm_1month AS avgmm_1month_raw,
+                sp.avgmm_cm AS avgmm_cm_raw,
                 mr.bln,
                 mr.total_qty_bln AS total_qty_bln_raw,
                 mr.avgqty_bln / NULLIF(tp.prd_frac, 0) AS avgqty_bln_raw,
                 mr.avgmm_bln AS avgmm_bln_raw,
+                sup.kodesupp,
+                sup.supplier,
                 dsi.dsi_hari
             FROM tbmaster_prodmast tp
             LEFT JOIN tmp.dsi dsi ON dsi.dsi_prdcd = tp.prd_prdcd
+            LEFT JOIN (
+                SELECT
+                    hgb_prdcd,
+                    hgb_kodesupplier AS kodesupp,
+                    sup_namasupplier AS supplier
+                FROM tbmaster_hargabeli
+                LEFT JOIN tbmaster_supplier
+                    ON hgb_kodesupplier = sup_kodesupplier
+                WHERE hgb_tipe = '2'
+            ) sup ON sup.hgb_prdcd = tp.prd_prdcd
             LEFT JOIN (
                 SELECT
                     tpod_prdcd AS pluout,
@@ -133,8 +175,8 @@ class PbMonitoring extends Model
             LEFT JOIN stock_01 s01 ON s01.st_prdcd = tp.prd_prdcd
             CROSS JOIN LATERAL (
                 SELECT
-                    sp_sub.avgqty_1month,
-                    sp_sub.avgmm_1month,
+                    sp_sub.avgqty_cm,
+                    sp_sub.avgmm_cm,
                     sp_sub.avgqty_3month,
                     sp_sub.avgmm_3month,
                     sp_sub.avgqty_6month,
@@ -153,6 +195,7 @@ class PbMonitoring extends Model
                   AND mr_sub.rn = 1
             ) mr
             WHERE tp.prd_prdcd LIKE '%0'
+              AND COALESCE(tp.prd_kodetag, 'B') NOT IN ('H', 'A', 'N', 'O', 'X')
         )
         SELECT
             namadept,
@@ -164,15 +207,15 @@ class PbMonitoring extends Model
             ROUND(poout_raw, 1) AS poout,
             ROUND(avgqty_6month_raw, 1) AS avgqty_6m,
             ROUND(avgqty_3month_raw, 1) AS avgqty_3m,
-            ROUND(avgqty_1month_raw, 1) AS avgqty_1m,
+            ROUND(avgqty_cm_raw, 1) AS avgqty_cm,
             ROUND(avgqty_bln_raw, 1) AS avgqty_max,
             ROUND(avgmm_6month_raw, 1) AS avgmm_6m,
             ROUND(avgmm_3month_raw, 1) AS avgmm_3m,
-            ROUND(avgmm_1month_raw, 1) AS avgmm_1m,
+            ROUND(avgmm_cm_raw, 1) AS avgmm_cm,
             ROUND(avgmm_bln_raw, 1) AS avgmm_max,
             ROUND((stockctn_raw + poout_raw) / NULLIF(avgqty_6month_raw, 0), 1) AS dsi_6m,
             ROUND((stockctn_raw + poout_raw) / NULLIF(avgqty_3month_raw, 0), 1) AS dsi_3m,
-            ROUND((stockctn_raw + poout_raw) / NULLIF(avgqty_1month_raw, 0), 1) AS dsi_1m,
+            ROUND((stockctn_raw + poout_raw) / NULLIF(avgqty_cm_raw, 0), 1) AS dsi_cm,
             ROUND((stockctn_raw + poout_raw) / avgqty_3month_raw, 0) AS dsistock,
             dsi_hari,
             CASE
@@ -183,7 +226,9 @@ class PbMonitoring extends Model
                         0
                     )
                 ELSE 0
-            END AS saran_order
+            END AS saran_order,
+            kodesupp,
+            supplier
         FROM raw_calc
         SQL;
 
