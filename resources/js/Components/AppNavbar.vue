@@ -211,6 +211,7 @@ const navigationMenus = [
             { label: "Detail Member", route: "info.member" },
             { label: "Detail PLU", route: "plu.info" },
             { label: "Detail Promo", route: "info.promo" },
+            { label: "Detail Sertim IPP", route: "info.sertim-ipp" },
         ],
     },
     {

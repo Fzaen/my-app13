@@ -16,6 +16,7 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PromotionCheckController;
 use App\Http\Controllers\PurchaseOrderReportController;
 use App\Http\Controllers\SalesExportController;
+use App\Http\Controllers\SertimIppController;
 use App\Http\Controllers\SlReportController;
 use App\Http\Controllers\SoIcController;
 use App\Http\Controllers\SonasReportController;
@@ -49,6 +50,8 @@ Route::middleware('auth')->group(function () {
         ->name('info.promo.export');
     Route::get('/info/detail-promo/suggestions', [PromotionCheckController::class, 'suggestions'])
         ->name('info.promo.suggestions');
+    Route::get('/info/detail-sertim-ipp', [SertimIppController::class, 'index'])
+        ->name('info.sertim-ipp');
     Route::get('/cek/promo', function () {
         return redirect()->route('info.promo', request()->query());
     });
