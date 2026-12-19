@@ -122,6 +122,14 @@ const selectedStage = ref(props.stage);
 const reportTarget = ref(props.target);
 const reportStorage = ref(props.storage);
 const progressRows = ref(props.progressRows);
+const rackDialog = ref(null);
+const rackRows = ref([]);
+const rackSearch = ref("");
+const rackSortDirection = ref("ascending");
+const rackLoading = ref(false);
+const rackLoaded = ref(false);
+const rackError = ref("");
+const rackCopyMessage = ref("");
 const search = ref("");
 const sortKey = ref("");
 const sortDirection = ref("ascending");
@@ -187,6 +195,29 @@ const filteredRows = computed(() => {
         .map(({ row }) => row);
 });
 
+const filteredRackRows = computed(() => {
+    const term = rackSearch.value.trim().toLocaleLowerCase("id-ID");
+
+    return rackRows.value
+        .filter((row) =>
+            String(row.rak ?? "")
+                .toLocaleLowerCase("id-ID")
+                .includes(term),
+        )
+        .map((row, index) => ({ row, index }))
+        .sort((left, right) => {
+            const comparison = collator.compare(
+                String(left.row.rak ?? ""),
+                String(right.row.rak ?? ""),
+            );
+
+            return comparison === 0
+                ? left.index - right.index
+                : comparison * (rackSortDirection.value === "ascending" ? 1 : -1);
+        })
+        .map(({ row }) => row);
+});
+
 watch(
     () => props.date,
     (date) => {
@@ -208,12 +239,15 @@ watch(
     },
 );
 
-const setRackPrintMode = (mode) => {
-    document.body.classList.toggle("soic-rack-print", mode === "location-racks");
+const syncRackPrintMode = () => {
+    document.body.classList.toggle(
+        "soic-rack-print",
+        props.mode === "location-racks" || rackDialog.value?.open === true,
+    );
 };
 
-onMounted(() => setRackPrintMode(props.mode));
-watch(() => props.mode, setRackPrintMode);
+onMounted(syncRackPrintMode);
+watch(() => props.mode, syncRackPrintMode);
 onUnmounted(() => {
     document.body.classList.remove("soic-rack-print");
 });
@@ -333,6 +367,86 @@ const refreshProgress = async () => {
     }
 };
 
+const loadRackRows = async () => {
+    if (rackLoading.value || rackLoaded.value) {
+        return;
+    }
+
+    rackLoading.value = true;
+    rackError.value = "";
+
+    try {
+        const response = await fetch(route("so.ic.live.location-racks.data"), {
+            credentials: "same-origin",
+            headers: {
+                Accept: "application/json",
+                "X-Requested-With": "XMLHttpRequest",
+            },
+        });
+
+        if (!response.ok) {
+            throw new Error(`Daftar lokasi rak gagal dimuat (${response.status}).`);
+        }
+
+        const result = await response.json();
+
+        if (!result || !Array.isArray(result.rows)) {
+            throw new Error("Format data lokasi rak tidak valid.");
+        }
+
+        rackRows.value = result.rows;
+        rackLoaded.value = true;
+    } catch (error) {
+        console.error("Failed to load SOIC rack locations.", error);
+        rackError.value =
+            error instanceof Error
+                ? error.message
+                : "Daftar lokasi rak tidak dapat dimuat.";
+    } finally {
+        rackLoading.value = false;
+    }
+};
+
+const openRackDialog = () => {
+    if (!rackDialog.value?.open) {
+        rackDialog.value?.showModal();
+    }
+
+    syncRackPrintMode();
+    loadRackRows();
+};
+
+const closeRackDialog = () => {
+    if (rackDialog.value?.open) {
+        rackDialog.value.close();
+    }
+
+    syncRackPrintMode();
+};
+
+const changeRackSort = () => {
+    rackSortDirection.value =
+        rackSortDirection.value === "ascending" ? "descending" : "ascending";
+};
+
+const copyRackRows = async () => {
+    const values = [
+        ["NO", "RAK"],
+        ...filteredRackRows.value.map((row, index) => [index + 1, row.rak ?? ""]),
+    ];
+
+    try {
+        await copyTextToClipboard(values.map((row) => row.join("\t")).join("\n"));
+        rackCopyMessage.value = `${filteredRackRows.value.length} baris berhasil disalin.`;
+    } catch (error) {
+        console.error("Failed to copy SOIC rack locations.", error);
+        rackCopyMessage.value =
+            error instanceof Error
+                ? `Tabel tidak berhasil disalin: ${error.message}`
+                : "Tabel tidak berhasil disalin.";
+    }
+};
+
 const printPage = () => window.print();
 </script>
 
@@ -399,12 +513,13 @@ const printPage = () => window.print();
                     >
                         Refresh data
                     </button>
-                    <Link
-                        :href="route('so.ic.live.location-racks')"
+                    <button
+                        type="button"
                         class="soic-neon-control inline-flex h-9 items-center rounded-lg bg-white px-3 text-xs font-semibold text-gray-700 transition hover:bg-gray-50 dark:bg-gray-950 dark:text-gray-200 dark:hover:bg-gray-800"
+                        @click="openRackDialog"
                     >
                         Lokasi Rak · Cetak 80 mm
-                    </Link>
+                    </button>
                 </div>
                 <p
                     v-if="progressError"
@@ -445,6 +560,130 @@ const printPage = () => window.print();
                     </article>
                 </div>
             </section>
+
+            <dialog
+                v-if="mode === 'live'"
+                ref="rackDialog"
+                class="soic-rack-dialog fixed left-1/2 top-[8vh] m-0 -translate-x-1/2 border-0 bg-transparent p-0 text-inherit backdrop:bg-gray-950/60"
+                aria-labelledby="rack-dialog-title"
+                @click.self="closeRackDialog"
+                @close="syncRackPrintMode"
+            >
+                <section class="soic-neon-panel flex max-h-[90vh] w-[min(94vw,760px)] flex-col overflow-hidden rounded-2xl bg-white text-gray-900 dark:bg-gray-900 dark:text-gray-100">
+                    <header class="flex items-start justify-between gap-3 border-b border-gray-200 p-4 dark:border-gray-700 sm:p-5">
+                        <div>
+                            <h2 id="rack-dialog-title" class="text-lg font-bold">
+                                Lokasi Rak · Cetak 80 mm
+                            </h2>
+                            <p class="mt-1 text-xs text-gray-600 dark:text-gray-300">
+                                Daftar lokasi dari item SOIC hari ini.
+                            </p>
+                        </div>
+                        <button
+                            type="button"
+                            class="soic-neon-control inline-flex h-10 shrink-0 items-center rounded-lg bg-white px-3 text-xs font-semibold text-gray-700 transition hover:bg-gray-50 dark:bg-gray-950 dark:text-gray-200 dark:hover:bg-gray-800"
+                            @click="closeRackDialog"
+                        >
+                            Tutup
+                        </button>
+                    </header>
+
+                    <div class="space-y-3 overflow-y-auto p-4 sm:p-5">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <label class="min-w-40 max-w-md flex-1">
+                                <span class="sr-only">Cari lokasi rak</span>
+                                <input
+                                    v-model="rackSearch"
+                                    type="search"
+                                    placeholder="Cari lokasi rak..."
+                                    class="soic-neon-control h-10 w-full rounded-lg bg-white px-3 text-sm text-gray-900 placeholder:text-gray-400 dark:bg-gray-950 dark:text-white dark:placeholder:text-gray-500"
+                                />
+                            </label>
+                            <button
+                                type="button"
+                                class="soic-neon-control h-10 shrink-0 rounded-lg bg-white px-3 text-xs font-semibold text-gray-700 transition hover:bg-gray-50 disabled:cursor-wait disabled:opacity-60 dark:bg-gray-950 dark:text-gray-200 dark:hover:bg-gray-800"
+                                :disabled="rackLoading || !rackLoaded"
+                                @click="copyRackRows"
+                            >
+                                Salin seluruh tabel
+                            </button>
+                            <p class="text-xs text-gray-600" role="status" aria-live="polite">
+                                {{ rackCopyMessage }}
+                            </p>
+                            <p class="ml-auto text-xs text-gray-500">
+                                {{ filteredRackRows.length }} dari {{ rackRows.length }} rak
+                            </p>
+                        </div>
+
+                        <p v-if="rackError" class="text-sm text-red-700 dark:text-red-400" role="alert">
+                            {{ rackError }}
+                        </p>
+                        <p v-else-if="rackLoading" class="py-5 text-center text-sm text-gray-600 dark:text-gray-300" role="status">
+                            Memuat daftar lokasi rak...
+                        </p>
+
+                        <div
+                            v-else
+                            class="soic-80mm-print soic-neon-control mx-auto w-full max-w-[74mm] rounded-xl bg-white p-4 text-gray-900 dark:bg-gray-900 dark:text-gray-100"
+                        >
+                            <h3 class="mb-3 text-center text-base font-bold">
+                                DAFTAR LOKASI RAK
+                            </h3>
+                            <p class="mb-2 text-center text-xs">
+                                LIVE SOIC · {{ new Date().toLocaleDateString("id-ID") }}
+                            </p>
+                            <div class="overflow-x-auto">
+                                <table class="soic-table w-full border-collapse text-sm">
+                                    <thead>
+                                        <tr>
+                                            <th class="w-10 bg-gray-100 px-2 py-1 text-center dark:bg-slate-800">
+                                                NO
+                                            </th>
+                                            <th
+                                                scope="col"
+                                                :aria-sort="rackSortDirection"
+                                                class="bg-gray-100 px-2 py-1 text-center dark:bg-slate-800"
+                                            >
+                                                <button
+                                                    type="button"
+                                                    class="inline-flex min-h-8 items-center justify-center gap-1 font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-600"
+                                                    :aria-label="`Urutkan RAK, saat ini ${rackSortDirection}`"
+                                                    @click="changeRackSort"
+                                                >
+                                                    RAK
+                                                    <span class="soic-screen-only" aria-hidden="true">
+                                                        {{ rackSortDirection === "ascending" ? "↑" : "↓" }}
+                                                    </span>
+                                                </button>
+                                            </th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr v-for="(row, index) in filteredRackRows" :key="row.rak">
+                                            <td class="px-2 py-1 text-center">{{ index + 1 }}</td>
+                                            <td class="px-2 py-1 text-center font-semibold">{{ row.rak }}</td>
+                                        </tr>
+                                        <tr v-if="filteredRackRows.length === 0">
+                                            <td colspan="2" class="bg-white px-2 py-3 text-center dark:bg-gray-900">
+                                                Tidak ada lokasi rak.
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <button
+                            type="button"
+                            class="soic-screen-only soic-neon-control mx-auto flex min-h-11 items-center rounded-lg bg-cyan-700 px-4 text-sm font-bold text-white transition hover:bg-cyan-800 disabled:cursor-wait disabled:opacity-60"
+                            :disabled="rackLoading || !rackLoaded || Boolean(rackError)"
+                            @click="printPage"
+                        >
+                            Cetak ke printer 80 mm
+                        </button>
+                    </div>
+                </section>
+            </dialog>
 
             <section
                 v-if="mode === 'results' || mode === 'report' || mode === 'recap'"

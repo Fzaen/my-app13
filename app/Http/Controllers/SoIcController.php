@@ -94,4 +94,11 @@ class SoIcController extends Controller
             'rows' => SoIcReport::locationRacks(),
         ]);
     }
+
+    public function locationRackRows(): JsonResponse
+    {
+        return response()->json([
+            'rows' => SoIcReport::locationRacks(),
+        ]);
+    }
 }

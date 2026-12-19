@@ -328,6 +328,17 @@ html.dark .actual-sales-neon-difference {
         box-shadow: none;
     }
 
+    body.soic-rack-print dialog.soic-rack-dialog {
+        position: static !important;
+        width: auto !important;
+        max-width: none !important;
+        max-height: none !important;
+        overflow: visible !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        border: 0 !important;
+    }
+
     body.soic-rack-print .soic-80mm-print .soic-table tr,
     body.soic-rack-print .soic-80mm-print .soic-table th,
     body.soic-rack-print .soic-80mm-print .soic-table td {

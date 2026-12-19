@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { Head, useForm } from "@inertiajs/vue3";
 import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout.vue";
 import PerformanceChart from "@/Components/PerformanceChart.vue";
@@ -45,6 +45,8 @@ const sort = ref({ column: "date", direction: "desc" });
 const copyMessage = ref("");
 const chartType = ref(props.report === "picking" ? "pie" : "doughnut");
 const selectedOperatorId = ref(null);
+const isDarkMode = ref(document.documentElement.classList.contains("dark"));
+let themeObserver;
 const numberFormatter = new Intl.NumberFormat("id-ID", {
     maximumFractionDigits: 0,
 });
@@ -340,7 +342,7 @@ const chartOptions = computed(() => ({
         legend: {
             position: "bottom",
             labels: {
-                color: "#d1d5db",
+                color: isDarkMode.value ? "#d1d5db" : "#374151",
                 usePointStyle: true,
                 pointStyle: "circle",
                 boxWidth: 10,
@@ -625,8 +627,19 @@ function closeOperatorSummaryOnEscape(event) {
     }
 }
 
+onMounted(() => {
+    themeObserver = new MutationObserver(() => {
+        isDarkMode.value = document.documentElement.classList.contains("dark");
+    });
+    themeObserver.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ["class"],
+    });
+});
+
 onBeforeUnmount(() => {
     window.removeEventListener("keydown", closeOperatorSummaryOnEscape);
+    themeObserver?.disconnect();
 });
 </script>
 

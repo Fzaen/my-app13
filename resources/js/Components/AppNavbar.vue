@@ -92,45 +92,6 @@ const prasonasReports = [
 
 const navigationMenus = [
     {
-        label: "SO",
-        accent: "maroon",
-        items: [
-            {
-                label: "IC",
-                accent: "maroon",
-                children: [
-                    { label: "LIVE SOIC", route: "so.ic.live", accent: "maroon" },
-                    { label: "HASIL SOIC", route: "so.ic.results", accent: "maroon" },
-                    { label: "Laporan SOIC", route: "so.ic.report", accent: "maroon" },
-                    { label: "REKAP SOIC", route: "so.ic.recap", accent: "maroon" },
-                ],
-            },
-            {
-                label: "PRASONAS",
-                accent: "maroon",
-                children: prasonasReports.map(([report, label]) => ({
-                    label,
-                    href: route("so.prasonas.report", { report }),
-                    accent: "maroon",
-                })),
-            },
-            {
-                label: "SONAS",
-                accent: "maroon",
-                children: [
-                    ["live-lhso", "LIVE LHSO"],
-                    ["live-manual-so", "LIVE MANUAL SO"],
-                    ["rekap-lhso-plu", "REKAP LHSO BY PLU"],
-                    ["rekap-lhso-lokasi", "REKAP LHSO BY LOKASI"],
-                ].map(([report, label]) => ({
-                    label,
-                    href: route("so.sonas.report", { report }),
-                    accent: "maroon",
-                })),
-            },
-        ],
-    },
-    {
         label: "Klik",
         items: [
             {
@@ -202,16 +163,18 @@ const navigationMenus = [
         ],
     },
     {
-        label: "Monitoring",
-        items: [{ label: "PB", route: "monitoring.pb" }],
-    },
-    {
         label: "Info",
         items: [
             { label: "Detail Member", route: "info.member" },
             { label: "Detail PLU", route: "plu.info" },
             { label: "Detail Promo", route: "info.promo" },
             { label: "Detail Sertim IPP", route: "info.sertim-ipp" },
+        ],
+    },
+    {
+        label: "Logistik",
+        items: [
+            { label: "Penerimaan", route: "logistics.receiving" },
         ],
     },
     {
@@ -224,9 +187,46 @@ const navigationMenus = [
         ],
     },
     {
-        label: "Logistik",
+        label: "Monitoring",
+        items: [{ label: "PB", route: "monitoring.pb" }],
+    },
+    {
+        label: "SO",
+        accent: "maroon",
         items: [
-            { label: "Penerimaan", route: "logistics.receiving" },
+            {
+                label: "IC",
+                accent: "maroon",
+                children: [
+                    { label: "LIVE SOIC", route: "so.ic.live", accent: "maroon" },
+                    { label: "HASIL SOIC", route: "so.ic.results", accent: "maroon" },
+                    { label: "Laporan SOIC", route: "so.ic.report", accent: "maroon" },
+                    { label: "REKAP SOIC", route: "so.ic.recap", accent: "maroon" },
+                ],
+            },
+            {
+                label: "PRASONAS",
+                accent: "maroon",
+                children: prasonasReports.map(([report, label]) => ({
+                    label,
+                    href: route("so.prasonas.report", { report }),
+                    accent: "maroon",
+                })),
+            },
+            {
+                label: "SONAS",
+                accent: "maroon",
+                children: [
+                    ["live-lhso", "LIVE LHSO"],
+                    ["live-manual-so", "LIVE MANUAL SO"],
+                    ["rekap-lhso-plu", "REKAP LHSO BY PLU"],
+                    ["rekap-lhso-lokasi", "REKAP LHSO BY LOKASI"],
+                ].map(([report, label]) => ({
+                    label,
+                    href: route("so.sonas.report", { report }),
+                    accent: "maroon",
+                })),
+            },
         ],
     },
     ...(isEd1

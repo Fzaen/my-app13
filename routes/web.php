@@ -78,6 +78,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/live/progress/{stage}', [SoIcController::class, 'refreshProgress'])
             ->whereIn('stage', ['01', '02', '03', '04', '05'])
             ->name('live.progress');
+        Route::get('/live/location-racks/data', [SoIcController::class, 'locationRackRows'])
+            ->name('live.location-racks.data');
         Route::get('/live/location-racks', [SoIcController::class, 'locationRacks'])
             ->name('live.location-racks');
         Route::get('/hasil', [SoIcController::class, 'results'])->name('results');
@@ -92,6 +94,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/so/sonas/{report}', [SonasReportController::class, 'index'])
         ->whereIn('report', ['live-lhso', 'live-manual-so', 'rekap-lhso-plu', 'rekap-lhso-lokasi'])
         ->name('so.sonas.report');
+    Route::get('/pb/all/data', [PbAllController::class, 'data'])->name('pb.all.data');
     Route::get('/pb/all', [PbAllController::class, 'index'])->name('pb.all');
     Route::get('/pb/all/export', [PbAllController::class, 'export'])->name('pb.all.export');
     Route::get('/monitoring/pb', [MonitoringPbController::class, 'index'])

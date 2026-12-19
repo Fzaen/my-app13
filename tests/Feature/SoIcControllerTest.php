@@ -18,6 +18,7 @@ class SoIcControllerTest extends TestCase
             'so.ic.results',
             'so.ic.report',
             'so.ic.recap',
+            'so.ic.live.location-racks.data',
             'so.ic.live.location-racks',
         ] as $routeName) {
             $this->get(route($routeName))
@@ -183,6 +184,23 @@ class SoIcControllerTest extends TestCase
                 ->etc()
         );
 
+        $rackQuery = collect($queries)->first(
+            fn (array $query): bool => str_contains(strtolower($query['query']), 'select distinct lks_koderak'),
+        );
+        $this->assertNotNull($rackQuery);
+        $this->assertStringContainsString('tbtr_tempso', strtolower($rackQuery['query']));
+    }
+
+    public function test_location_rack_data_returns_json_for_the_print_dialog(): void
+    {
+        $response = null;
+        $queries = DB::connection(self::DATABASE_SITE)->pretend(function () use (&$response): void {
+            $response = $this->actingAs((new DatabaseUser)->forceFill(['userid' => 'ADM']))
+                ->withSession(['selected_database' => self::DATABASE_SITE])
+                ->getJson(route('so.ic.live.location-racks.data'));
+        });
+
+        $response->assertOk()->assertExactJson(['rows' => []]);
         $rackQuery = collect($queries)->first(
             fn (array $query): bool => str_contains(strtolower($query['query']), 'select distinct lks_koderak'),
         );

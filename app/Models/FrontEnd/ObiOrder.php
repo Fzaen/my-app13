@@ -3,6 +3,7 @@
 namespace App\Models\FrontEnd;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use stdClass;
 
@@ -14,6 +15,27 @@ class ObiOrder extends Model
 
     /** @return Collection<int, stdClass> */
     public static function getDailySummaryForLastSevenDays(): Collection
+    {
+        return self::dailySummaryQuery()
+            ->whereRaw("obi_tglpb >= CURRENT_DATE - INTERVAL '6 days'")
+            ->whereRaw("obi_tglpb < CURRENT_DATE + INTERVAL '1 day'")
+            ->groupByRaw('DATE(obi_tglpb)')
+            ->orderByDesc('tgl')
+            ->get();
+    }
+
+    /** @return Collection<int, stdClass> */
+    public static function getDailySummaryForDateRange(string $startDate, string $endDate): Collection
+    {
+        return self::dailySummaryQuery()
+            ->whereRaw('obi_tglpb >= ?::date', [$startDate])
+            ->whereRaw("obi_tglpb < ?::date + INTERVAL '1 day'", [$endDate])
+            ->groupByRaw('DATE(obi_tglpb)')
+            ->orderByDesc('tgl')
+            ->get();
+    }
+
+    private static function dailySummaryQuery(): Builder
     {
         $model = new static;
 
@@ -33,12 +55,7 @@ class ObiOrder extends Model
             ->selectRaw("COUNT(CASE WHEN obi_recid = '5' AND obi_kdekspedisi LIKE '%Ambil%' THEN 1 END) AS siap_struk_spi")
             ->selectRaw("COUNT(CASE WHEN obi_recid = '5' AND obi_kdekspedisi LIKE '%Indopaket%' THEN 1 END) AS siap_struk_ipp")
             ->selectRaw("COUNT(CASE WHEN obi_recid = '6' THEN 1 END) AS selesai_struk")
-            ->selectRaw("COUNT(CASE WHEN obi_kdekspedisi LIKE '%Indopaket%' AND obi_recid NOT LIKE 'B%' THEN 1 END) AS indo_paket")
-            ->selectRaw("COUNT(CASE WHEN obi_kdekspedisi LIKE '%Ambil di%' AND obi_recid NOT LIKE 'B%' THEN 1 END) AS ambil_ditoko")
-            ->whereRaw("obi_tglpb >= CURRENT_DATE - INTERVAL '6 days'")
-            ->whereRaw("obi_tglpb < CURRENT_DATE + INTERVAL '1 day'")
-            ->groupByRaw('DATE(obi_tglpb)')
-            ->orderByDesc('tgl')
-            ->get();
+            ->selectRaw("COUNT(CASE WHEN obi_kdekspedisi LIKE '%Indopaket%' AND obi_recid = '6' THEN 1 END) AS indo_paket")
+            ->selectRaw("COUNT(CASE WHEN obi_kdekspedisi LIKE '%Ambil di%' AND obi_recid = '6' THEN 1 END) AS ambil_ditoko");
     }
 }

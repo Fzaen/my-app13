@@ -2,7 +2,7 @@
 import { computed, nextTick, ref, watch } from "vue";
 import Modal from "@/Components/Modal.vue";
 import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout.vue";
-import { Head, Link, router } from "@inertiajs/vue3";
+import { Head, Link } from "@inertiajs/vue3";
 import { copyTextToClipboard } from "@/clipboard";
 
 const props = defineProps({
@@ -10,86 +10,177 @@ const props = defineProps({
         type: Array,
         required: true,
     },
-    search: {
+    startDate: {
         type: String,
-        default: "",
+        required: true,
+    },
+    endDate: {
+        type: String,
+        required: true,
     },
 });
 
-const searchInput = ref(props.search);
+const rows = ref(props.rows);
+const searchInput = ref("");
+const startDateInput = ref(props.startDate);
+const endDateInput = ref(props.endDate);
+const appliedStartDate = ref(props.startDate);
+const appliedEndDate = ref(props.endDate);
+const loading = ref(false);
+const filterError = ref("");
 const copyMessage = ref("");
 const copyFallbackOpen = ref(false);
 const copyFallbackText = ref("");
 const copyFallbackInput = ref(null);
+const sortKey = ref("");
+const sortDirection = ref("ascending");
 
 watch(
-    () => props.search,
+    () => props.rows,
     (value) => {
-        searchInput.value = value;
+        rows.value = value;
     },
 );
+watch(() => props.startDate, (value) => {
+    startDateInput.value = value;
+    appliedStartDate.value = value;
+});
+watch(() => props.endDate, (value) => {
+    endDateInput.value = value;
+    appliedEndDate.value = value;
+});
 
 const columns = [
     { key: "tgl", label: "TGL", date: true },
-    { key: "pb", label: "ALL PB" },
-    { key: "sudahsend", label: "SDH_SEND" },
-    { key: "batal", label: "BATAL" },
-    { key: "belum_sendhh", label: "BELUM_SEND" },
-    { key: "sp_ambil", label: "PICKING AMBIL" },
-    { key: "sp_indopaket", label: "PICKING INDOPAKET" },
-    { key: "siap_packing", label: "SIAP PACKING" },
-    { key: "siap_dsp", label: "SIAP DSP" },
-    { key: "siap_struk_spi", label: "SIAP STRUK SPI" },
-    { key: "siap_struk_ipp", label: "SIAP STRUK IPP" },
-    { key: "selesai_struk", label: "SELESAI STRUK" },
-    { key: "indo_paket", label: "INDO PAKET" },
-    { key: "ambil_ditoko", label: "AMBIL DI SPI" },
+    { key: "pb", label: "ALL PB", numeric: true },
+    { key: "sudahsend", label: "SDH_SEND", numeric: true },
+    { key: "batal", label: "BATAL", numeric: true },
+    { key: "belum_sendhh", label: "BELUM_SEND", numeric: true },
+    { key: "sp_ambil", label: "PICKING AMBIL", numeric: true },
+    { key: "sp_indopaket", label: "PICKING INDOPAKET", numeric: true },
+    { key: "siap_packing", label: "SIAP PACKING", numeric: true },
+    { key: "siap_dsp", label: "SIAP DSP", numeric: true },
+    { key: "siap_struk_spi", label: "SIAP STRUK SPI", numeric: true },
+    { key: "siap_struk_ipp", label: "SIAP STRUK IPP", numeric: true },
+    { key: "selesai_struk", label: "SELESAI STRUK", numeric: true },
+    { key: "indo_paket", label: "INDO PAKET", numeric: true },
+    { key: "ambil_ditoko", label: "AMBIL DI SPI", numeric: true },
 ];
 
 const cellFilters = {
-    pb: { recid: "all" },
-    sudahsend: { recid: "notnull" },
-    batal: { recid: "B" },
-    belum_sendhh: { recid: "null" },
-    sp_ambil: { recid: "1", ekspedisi: "Ambil" },
-    sp_indopaket: { recid: "1", ekspedisi: "Indopaket" },
-    siap_packing: { recid: "2" },
-    siap_dsp: { recid: "3" },
-    siap_struk_spi: { recid: "5", ekspedisi: "Ambil" },
-    siap_struk_ipp: { recid: "5", ekspedisi: "Indopaket" },
-    selesai_struk: { recid: "6" },
-    indo_paket: { ekspedisi: "Indopaket" },
-    ambil_ditoko: { ekspedisi: "Ambil" },
+    tgl: { recid: "all", pin: "all" },
+    pb: { recid: "all", pin: "all" },
+    sudahsend: { recid: "proses", pin: "all" },
+    batal: { recid: "B", pin: "all" },
+    belum_sendhh: { recid: "null", pin: "all" },
+    sp_ambil: { recid: "1", pin: "ambil" },
+    sp_indopaket: { recid: "1", pin: "indopaket" },
+    siap_packing: { recid: "2", pin: "all" },
+    siap_dsp: { recid: "3", pin: "all" },
+    siap_struk_spi: { recid: "5", pin: "ambil" },
+    siap_struk_ipp: { recid: "5", pin: "indopaket" },
+    selesai_struk: { recid: "6", pin: "all" },
+    indo_paket: { recid: "6", pin: "indopaket" },
+    ambil_ditoko: { recid: "6", pin: "ambil" },
 };
 
 const filteredRows = computed(() => {
-    const search = props.search.trim().toLocaleLowerCase("id-ID");
+    const search = searchInput.value.trim().toLocaleLowerCase("id-ID");
 
     if (!search) {
-        return props.rows;
+        return rows.value;
     }
 
-    return props.rows.filter((row) =>
+    const matched = rows.value.filter((row) =>
         columns.some((column) =>
             String(row[column.key] ?? "")
                 .toLocaleLowerCase("id-ID")
                 .includes(search),
         ),
     );
+
+    if (!sortKey.value) {
+        return matched;
+    }
+
+    const column = columns.find(({ key }) => key === sortKey.value);
+    const direction = sortDirection.value === "ascending" ? 1 : -1;
+
+    return matched
+        .map((row, index) => ({ row, index }))
+        .sort((left, right) => {
+            const comparison = column?.numeric
+                ? Number(left.row[sortKey.value]) - Number(right.row[sortKey.value])
+                : String(left.row[sortKey.value] ?? "").localeCompare(
+                      String(right.row[sortKey.value] ?? ""),
+                      "id-ID",
+                      { numeric: true, sensitivity: "base" },
+                  );
+
+            return comparison === 0
+                ? left.index - right.index
+                : comparison * direction;
+        })
+        .map(({ row }) => row);
 });
 
 const exportHref = computed(() =>
     route("pb.all.export", {
-        search: props.search || undefined,
+        start_date: appliedStartDate.value,
+        end_date: appliedEndDate.value,
+        search: searchInput.value.trim() || undefined,
     }),
 );
 
-const searchRows = () => {
-    router.get(
-        route("pb.all"),
-        { search: searchInput.value.trim() },
-        { preserveScroll: true, preserveState: true, replace: true },
-    );
+const loadRows = async () => {
+    if (loading.value) {
+        return;
+    }
+
+    if (startDateInput.value > endDateInput.value) {
+        filterError.value = "Tanggal mulai tidak boleh melewati tanggal akhir.";
+        return;
+    }
+
+    loading.value = true;
+    filterError.value = "";
+
+    try {
+        const response = await fetch(
+            route("pb.all.data", {
+                start_date: startDateInput.value,
+                end_date: endDateInput.value,
+            }),
+            {
+                credentials: "same-origin",
+                headers: {
+                    Accept: "application/json",
+                    "X-Requested-With": "XMLHttpRequest",
+                },
+            },
+        );
+        const result = await response.json();
+
+        if (!response.ok) {
+            throw new Error(
+                result.message || `Data PB gagal dimuat (${response.status}).`,
+            );
+        }
+
+        if (!result || !Array.isArray(result.rows)) {
+            throw new Error("Format data PB tidak valid.");
+        }
+
+        rows.value = result.rows;
+        appliedStartDate.value = startDateInput.value;
+        appliedEndDate.value = endDateInput.value;
+    } catch (error) {
+        console.error("Failed to load PB summary for the selected date range.", error);
+        filterError.value =
+            error instanceof Error ? error.message : "Data PB tidak dapat dimuat.";
+    } finally {
+        loading.value = false;
+    }
 };
 
 const copyRows = async () => {
@@ -134,6 +225,20 @@ const formatDate = (value) =>
         year: "numeric",
     }).format(new Date(`${String(value).slice(0, 10)}T00:00:00`));
 
+const changeSort = (column) => {
+    if (sortKey.value === column.key) {
+        sortDirection.value =
+            sortDirection.value === "ascending" ? "descending" : "ascending";
+        return;
+    }
+
+    sortKey.value = column.key;
+    sortDirection.value = "ascending";
+};
+
+const sortAria = (column) =>
+    sortKey.value === column.key ? sortDirection.value : "none";
+
 const dateInputValue = (date) => {
     const year = date.getFullYear();
     const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -154,10 +259,7 @@ const reportHref = (row, filters = {}) => {
 };
 
 const linkForCell = (row, column) =>
-    reportHref(
-        row,
-        column.date ? { recid: "all" } : cellFilters[column.key],
-    );
+    reportHref(row, cellFilters[column.key]);
 
 const cellClasses = (row, column) => {
     const classes = ["whitespace-nowrap px-4 py-3 text-center font-medium"];
@@ -213,7 +315,9 @@ const cellClasses = (row, column) => {
                 <h1 class="text-xl font-semibold leading-tight text-gray-800">
                     PB All
                 </h1>
-                <p class="text-sm text-gray-500">7 hari terakhir</p>
+                <p class="text-sm text-gray-500">
+                    {{ formatDate(appliedStartDate) }} – {{ formatDate(appliedEndDate) }}
+                </p>
             </div>
         </template>
 
@@ -221,47 +325,75 @@ const cellClasses = (row, column) => {
             <section
                 class="space-y-4 rounded-2xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-900 sm:p-6"
             >
-                <div
-                    class="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between"
-                >
+                <div class="flex flex-wrap items-end justify-between gap-3">
                     <form
-                        class="flex flex-1 flex-col gap-2 sm:flex-row"
-                        @submit.prevent="searchRows"
+                        class="flex shrink-0 flex-wrap items-end gap-2"
+                        @submit.prevent="loadRows"
                     >
-                        <label class="sr-only" for="pb-summary-search">
-                            Cari PB
+                        <label class="grid gap-1 text-sm font-medium text-gray-700 dark:text-gray-200">
+                            Dari tanggal
+                            <input
+                                v-model="startDateInput"
+                                type="date"
+                                required
+                                :disabled="loading"
+                                class="min-h-11 w-40 rounded-lg border-gray-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500 disabled:opacity-60 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+                            />
                         </label>
+                        <label class="grid gap-1 text-sm font-medium text-gray-700 dark:text-gray-200">
+                            Sampai tanggal
+                            <input
+                                v-model="endDateInput"
+                                type="date"
+                                required
+                                :disabled="loading"
+                                class="min-h-11 w-40 rounded-lg border-gray-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500 disabled:opacity-60 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+                            />
+                        </label>
+                        <button
+                            type="submit"
+                            :disabled="loading"
+                            class="min-h-11 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-wait disabled:opacity-60"
+                        >
+                            {{ loading ? "Memuat..." : "Cari" }}
+                        </button>
+                    </form>
+
+                    <label class="min-w-[220px] flex-1 lg:mx-auto lg:max-w-xs">
+                        <span class="sr-only">Cari dalam hasil PB</span>
                         <input
                             id="pb-summary-search"
                             v-model="searchInput"
                             type="search"
-                            placeholder="Cari tanggal atau nilai..."
-                            class="min-w-0 flex-1 rounded-lg border-gray-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+                            placeholder="Cari dalam hasil..."
+                            class="min-h-11 w-full rounded-lg border-gray-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
                         />
-                        <button
-                            type="submit"
-                            class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-indigo-700"
-                        >
-                            Cari
-                        </button>
-                    </form>
+                    </label>
 
-                    <div class="flex flex-wrap gap-2">
+                    <div class="flex shrink-0 flex-wrap gap-2">
                         <button
                             type="button"
-                            class="rounded-lg border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 transition hover:bg-gray-50 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-800"
+                            class="min-h-11 rounded-lg border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 transition hover:bg-gray-50 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-800"
                             @click="copyRows"
                         >
                             Salin seluruh tabel
                         </button>
                         <a
                             :href="exportHref"
-                            class="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700"
+                            class="min-h-11 rounded-lg bg-emerald-600 px-4 py-2 text-center text-sm font-semibold text-white transition hover:bg-emerald-700"
                         >
                             Export Excel
                         </a>
                     </div>
                 </div>
+
+                <p
+                    v-if="filterError"
+                    role="alert"
+                    class="text-sm text-red-600 dark:text-red-400"
+                >
+                    {{ filterError }}
+                </p>
 
                 <p
                     v-if="copyMessage"
@@ -283,9 +415,20 @@ const cellClasses = (row, column) => {
                                     v-for="column in columns"
                                     :key="column.key"
                                     scope="col"
+                                    :aria-sort="sortAria(column)"
                                     class="whitespace-nowrap px-4 py-3 text-center text-xs font-semibold uppercase"
                                 >
-                                    {{ column.label }}
+                                    <button
+                                        type="button"
+                                        class="inline-flex min-h-8 items-center gap-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                                        :aria-label="`Urutkan ${column.label}, saat ini ${sortAria(column)}`"
+                                        @click="changeSort(column)"
+                                    >
+                                        {{ column.label }}
+                                        <span aria-hidden="true">
+                                            {{ sortKey === column.key ? (sortDirection === "ascending" ? "↑" : "↓") : "↕" }}
+                                        </span>
+                                    </button>
                                 </th>
                             </tr>
                         </thead>
@@ -324,7 +467,8 @@ const cellClasses = (row, column) => {
                     </table>
                 </div>
                 <p class="text-xs text-gray-500 dark:text-gray-400">
-                    Menampilkan {{ filteredRows.length }} baris dari periode 7 hari terakhir.
+                    Menampilkan {{ filteredRows.length }} baris untuk periode
+                    {{ formatDate(appliedStartDate) }} sampai {{ formatDate(appliedEndDate) }}.
                 </p>
             </section>
         </div>

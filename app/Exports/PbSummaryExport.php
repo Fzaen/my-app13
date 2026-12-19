@@ -30,13 +30,20 @@ class PbSummaryExport implements FromCollection, WithHeadings
         'ambil_ditoko',
     ];
 
-    public function __construct(private readonly string $search = '') {}
+    public function __construct(
+        private readonly string $search = '',
+        private readonly ?string $startDate = null,
+        private readonly ?string $endDate = null,
+    ) {}
 
     public function collection(): Collection
     {
         $search = mb_strtolower(trim($this->search));
+        $rows = $this->startDate !== null && $this->endDate !== null
+            ? ObiOrder::getDailySummaryForDateRange($this->startDate, $this->endDate)
+            : ObiOrder::getDailySummaryForLastSevenDays();
 
-        return ObiOrder::getDailySummaryForLastSevenDays()
+        return $rows
             ->filter(function (stdClass $row) use ($search): bool {
                 if ($search === '') {
                     return true;
